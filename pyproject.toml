@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aspen-auto"
+version = "1.0.0"
+description = "Clean-Room Multi-Core Agent Automation Platform for Aspen Plus (MCP + Python SDK + Rich CLI + Knowledge Kit + HTTP Gateway)"
+readme = "README.md"
+license = {text = "Apache-2.0"}
+requires-python = ">=3.11"
+dependencies = [
+    "mcp>=1.0",
+    "pydantic>=2.0",
+    "typer>=0.12",
+    "rich>=13.0",
+]
+
+[project.optional-dependencies]
+com = ["pywin32"]
+full = ["scipy>=1.11", "openpyxl>=3.1"]
+dev = ["pytest>=8.0", "scipy>=1.11", "openpyxl>=3.1"]
+
+[project.scripts]
+aspen-cli = "aspen_auto.cli:app"
+aspen-mcp = "aspen_auto.mcp_server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+markers = [
+    "live_com: end-to-end tests driving real local Aspen Plus COM on Windows",
+]

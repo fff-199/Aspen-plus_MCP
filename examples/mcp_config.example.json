@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "aspen-plus": {
+      "command": "python",
+      "args": ["-m", "aspen_auto.mcp_server", "--transport", "stdio"],
+      "env": {
+        "ASPEN_ALLOW_GLOBAL_KILL": "0"
+      }
+    }
+  }
+}

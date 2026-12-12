@@ -1,0 +1,45 @@
+{
+  "meta": {
+    "title": "Benzene-Toluene Distillation (Declarative Flowsheet IR Example)",
+    "units": "MET",
+    "pressure_unit": "bar",
+    "temperature_unit": "C",
+    "stream_class": "CONVEN"
+  },
+  "components": [
+    {"id": "BENZENE", "databank_name": "BENZENE"},
+    {"id": "TOLUENE", "databank_name": "TOLUENE"}
+  ],
+  "property_method": {
+    "option_set": "NRTL",
+    "noaspenpcd": false,
+    "auto_patch_bips": true
+  },
+  "streams": [
+    {
+      "id": "FEED",
+      "temp_c": 95.0,
+      "pres_bar": 1.01325,
+      "mole_flow": 100.0,
+      "mole_frac": {"BENZENE": 0.5, "TOLUENE": 0.5}
+    }
+  ],
+  "blocks": [
+    {
+      "id": "C1",
+      "type": "RADFRAC",
+      "inlets": [{"stream": "FEED", "stage": 6, "convention": "ON-STAGE"}],
+      "outlets": [
+        {"stream": "DIST", "stage": 1, "phase": "L"},
+        {"stream": "BTM", "stage": 12, "phase": "L"}
+      ],
+      "params": {
+        "nstages": 12,
+        "condenser": "TOTAL",
+        "p_top_bar": 1.01325,
+        "mole_d": 48.0,
+        "mole_rr": 2.5
+      }
+    }
+  ]
+}

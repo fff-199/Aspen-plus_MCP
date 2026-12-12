@@ -1,0 +1,24 @@
+# Architecture Specification — `aspen-auto`
+
+## 1. Multi-Core Design (5 Agent Surfaces, 1 Clean-Room Engine)
+
+1. **MCP Server (`aspen-mcp`)**: 42 typed tools across 7 domains + 4 Knowledge Resources (`aspen://knowledge/...`) + 3 chemical engineering prompts (`stdio` / `streamable-http` / `sse`).
+2. **Python SDK (`from aspen_auto import AspenAuto`)**: High-bandwidth object API for code-writing agents, Jupyter, and SciPy optimization loops.
+3. **Rich CLI (`aspen-cli`)**: Dual table / `--json` terminal interface with `0/1/2` preflight exit codes.
+4. **Agent Knowledge Kit (`agent_kit/`)**: Concise mental model, iron rules, 12 confirmed dead ends, and routing guide.
+5. **Streamable-HTTP Gateway**: Optional `ASPEN_MCP_API_KEY` Bearer auth + `/health` & `/session/status` endpoints sharing one cross-process COM lock.
+
+## 2. Clean-Room & Portability Architecture
+
+- **Zero proprietary files bundled**: All core modules (`catalog`, `thermo`, `preflight`, `builder`, `runtime`, `diagnostics`, `workflows`) run completely standalone with zero external repository dependency.
+- **Local XML Schema Indexer (`aspen-cli init-index`)**: Users with a licensed local Aspen Plus installation can index their own `Engine\Dat\*.xml` into `~/.aspen_auto_cache/schema_dictionary.json`.
+- **Multi-Version Registry Discovery**: Auto-detects Aspen Plus V11–V14.5 via Windows Registry (`Apwn.Document` CLSID) and selects matching pure databanks (`APV110 PURE37` .. `APV145 PURE40`).
+- **Optional External KB Plugin (`ASPEN_KB_ROOT`)**: Advanced local user knowledge bases can be attached via environment variable without shipping private data in Git.
+
+## 3. Security & Safety Invariants
+
+1. **Pure-ASCII No-Space COM Staging**: `config.stage_root` is validated with `is_ascii_safe_path()`; user paths with spaces, Chinese characters, or `+` never reach `InitFromFile2`/`SaveAs`/`Export`.
+2. **Non-Destructive Process Guard**: Existing user `AspenPlus.exe` windows are never force-killed unless `force_kill_existing=True` or `ASPEN_ALLOW_GLOBAL_KILL=1`.
+3. **Zero `eval()`**: Optimization objectives are evaluated by a pure AST whitelist (`workflows/safe_expr.py`).
+4. **Optional Write-Root & HTTP Auth Guards**: `ASPEN_ALLOWED_WORKDIRS` restricts file writes; non-loopback HTTP binds require `ASPEN_MCP_API_KEY`.
+5. **Safe Experimentation**: `aspen_model_dossier` gives one-call panoramic visibility into unfamiliar `.bkp` files, while `snapshot` / `diff` / `rollback` make iterative COM editing reversible.
