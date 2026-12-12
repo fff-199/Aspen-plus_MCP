@@ -91,13 +91,51 @@ def test_local_xml_schema_indexer(tmp_path: Path) -> None:
         '<Block><Param name="NSTAGE" type="Integer"/><Param name="COND_DUTY" type="DoubleWithUnit"/></Block>',
         encoding="utf-8",
     )
+    (fake_dat / "StreamMixed.xml").write_text(
+        '<Stream><Param name="RES_TEMP" type="DoubleWithUnit"/></Stream>',
+        encoding="utf-8",
+    )
     eng = _make_standalone_engine(tmp_path)
     idx_res = eng.init_local_index(engine_dat_dir=fake_dat)
     assert idx_res["indexed"] is True
-    assert idx_res["total_variables"] == 2
+    assert idx_res["block_files"] == 1
+    assert idx_res["other_files"] == 1
+    assert idx_res["total_variables"] == 3
     sch = eng.lookup_schema(block="RADFRAC", query="COND_DUTY")
     assert sch["source"] == "local_xml_index"
     assert sch["returned_variables"] == 1
+
+
+def test_local_help_fts5_indexer_and_search(tmp_path: Path) -> None:
+    html_root = tmp_path / "help_html" / "radfrac"
+    html_root.mkdir(parents=True)
+    (html_root / "conv_tuning.htm").write_text(
+        "<html><head><title>RadFrac Convergence Tuning</title></head>"
+        "<body><h1>RadFrac</h1><p>Increase MAXOL or switch Inside-Out to Newton for azeotropic columns.</p></body></html>",
+        encoding="utf-8",
+    )
+    cli_help = tmp_path / "aspen.help"
+    cli_help.write_text("ASPEN CLI usage: specify input deck and report destination.\n", encoding="utf-8")
+
+    eng = _make_standalone_engine(tmp_path)
+    assert eng.health()["ready_help_fts5"] is False
+
+    res = eng.init_local_help_index(
+        html_dirs=[tmp_path / "help_html"],
+        help_files=[cli_help],
+        include_examples_pdf=False,
+    )
+    assert res["indexed"] is True
+    assert res["topics_indexed"] == 2
+    assert eng.health()["ready_help_fts5"] is True
+
+    hits = eng.search_help("azeotropic MAXOL", subsystem="radfrac")
+    assert hits["available"] is True
+    assert hits["count"] == 1
+    topic_path = hits["results"][0]["md_path"]
+    doc = eng.read_help_topic(topic_path)
+    assert doc["found"] is True
+    assert "Inside-Out" in doc["content"]
 
 
 def test_security_ast_evaluator_blocks_code_injection_and_workdir_guard(tmp_path: Path) -> None:
@@ -227,9 +265,11 @@ def test_full_cleanroom_parity_preflight_hydraulics_ratesep_handbook_and_thermo(
     from aspen_auto.thermo.catalog import BUILTIN_METHOD_COUNT
 
     assert PUBLIC_SPECIES_COUNT == 181
-    assert BUILTIN_METHOD_COUNT == 51
+    assert BUILTIN_METHOD_COUNT == 80
 
     eng = _make_standalone_engine(tmp_path)
+    assert eng.get_block_recipe(limit=100)["total_block_types"] == 60
+    assert eng.lookup_kop(limit=100)["total_decoded_models"] == 22
 
     # Expanded handbook + thermo regimes
     comps = eng.lookup_components(["ACETONE", "ETAC", "CUMENE", "DMF", "MEA", "CA++", "SO4--"])
@@ -295,8 +335,16 @@ def test_mcp_43_tool_contract_and_cli_smoke() -> None:
 
     tools, resources, prompts = asyncio.run(_inspect())
     assert len(tools) == 43
-    assert len(resources) == 4
+    assert len(resources) == 9
     assert len(prompts) == 3
+
+    async def _read_all_resources() -> None:
+        for uri in resources:
+            res_items = await mcp.read_resource(uri)
+            text = "".join(getattr(x, "content", str(x)) for x in res_items)
+            assert text.strip() and "Knowledge file missing" not in text, f"Missing resource content for {uri}"
+
+    asyncio.run(_read_all_resources())
     for new_tool in (
         "aspen_model_dossier",
         "aspen_session_snapshot",
@@ -408,9 +456,9 @@ def test_audit_regressions_units_cid_preflight_cli_and_safe_expr(tmp_path: Path)
     assert "top_level_fields" in compact_schema
     assert len(json.dumps(compact_schema)) < 1500
 
-    # 7. P1-8 & CLI hygiene: 21 unique CLI commands (no duplicates) + `python -m aspen_auto.cli` works
+    # 7. P1-8 & CLI hygiene: 22 unique CLI commands (no duplicates) + `python -m aspen_auto.cli` works
     cmd_names = [c.name or c.callback.__name__ for c in cli_app.registered_commands]
-    assert len(cmd_names) == len(set(cmd_names)) == 21
+    assert len(cmd_names) == len(set(cmd_names)) == 22
     proc = subprocess.run(
         [sys.executable, "-m", "aspen_auto.cli", "health", "--json"],
         capture_output=True,

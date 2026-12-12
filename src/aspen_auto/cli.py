@@ -98,7 +98,7 @@ def block(
     limit: int = typer.Option(20, "--limit", "-n"),
     as_json: bool = typer.Option(False, "--json", help="Emit JSON output"),
 ) -> None:
-    """Inspect Aspen Plus unit block recipes (25 built-in core blocks; expandable via optional local KB)."""
+    """Inspect Aspen Plus unit block recipes (60 built-in standard blocks; expandable via optional local KB)."""
     res = AspenAuto().get_block_recipe(block_type=block_type, status=status, query=query, limit=limit)
     if as_json:
         _emit_json(res)
@@ -116,7 +116,7 @@ def kop(
     limit: int = typer.Option(15, "--limit", "-n"),
     as_json: bool = typer.Option(False, "--json", help="Emit JSON output"),
 ) -> None:
-    """Query the KOP option-code semantic dictionary (3 built-in models; expandable via optional local KB)."""
+    """Query the KOP option-code semantic dictionary (22 built-in core models; expandable via optional local KB)."""
     res = AspenAuto().lookup_kop(model=model, query=query, limit=limit)
     if as_json:
         _emit_json(res)
@@ -132,7 +132,7 @@ def help_search(
     limit: int = typer.Option(10, "--limit", "-n"),
     as_json: bool = typer.Option(False, "--json", help="Emit JSON output"),
 ) -> None:
-    """Search optional user-provided local Aspen Plus Help FTS5 corpus (requires ASPEN_HELP_DB or ASPEN_KB_ROOT)."""
+    """Search local Aspen Plus Help FTS5 corpus (run `aspen-cli init-help` on a licensed install or set ASPEN_HELP_DB)."""
     res = AspenAuto().search_help(query=query, subsystem=subsystem, limit=limit, examples_only=examples)
     if as_json:
         _emit_json(res)
@@ -213,7 +213,7 @@ def thermo_explain(
     opset: str = typer.Argument(..., help="OptionSet name, e.g. NRTL-HOC, ELECNRTL"),
     as_json: bool = typer.Option(False, "--json", help="Emit JSON output"),
 ) -> None:
-    """Inspect 4-layer architecture of built-in Aspen Plus OptionSets (51 built-in; expandable via optional local KB)."""
+    """Inspect 4-layer architecture of built-in Aspen Plus OptionSets (80 built-in; expandable via optional local KB)."""
     res = AspenAuto().explain_property_method(opset)
     if as_json:
         _emit_json(res)
@@ -435,15 +435,47 @@ def init_index(
     engine_dat_dir: Optional[Path] = typer.Option(None, "--engine-dat", help="Optional override path to Aspen Engine\\Dat directory"),
     as_json: bool = typer.Option(False, "--json"),
 ) -> None:
-    """Scan your own local licensed Aspen Plus Engine\\Dat\\*.xml files to build a local variable dictionary cache."""
+    """Scan your own local licensed Aspen Plus Engine\\Dat\\*.xml files (blocks + non-block schemas) into local cache."""
     res = AspenAuto().init_local_index(engine_dat_dir=engine_dat_dir)
     if as_json:
         _emit_json(res)
     else:
         console.print(
             f"[bold green]Indexed[/bold green] {res['total_variables']} variables across "
-            f"{res['block_files']} block XMLs -> {res['output_path']}"
+            f"{res['block_files']} block XMLs + {res['other_files']} non-block XMLs -> {res['output_path']}"
         )
+
+
+@app.command("init-help")
+def init_help(
+    aspen_root: Optional[Path] = typer.Option(None, "--aspen-root", help="Optional override path to local Aspen Plus root"),
+    html_dir: Optional[list[Path]] = typer.Option(None, "--html-dir", help="Optional extracted HTML help directory"),
+    help_file: Optional[list[Path]] = typer.Option(None, "--help-file", help="Optional plain-text CLI .help/.hlp file"),
+    examples_dir: Optional[Path] = typer.Option(None, "--examples-dir", help="Optional GUI\\Examples directory"),
+    output_db: Optional[Path] = typer.Option(None, "--out", "-o", help="Output SQLite FTS5 DB path"),
+    seven_zip: Optional[Path] = typer.Option(None, "--7z", help="Optional path to 7z executable"),
+    no_pdfs: bool = typer.Option(False, "--no-pdfs", help="Skip indexing example PDF guides"),
+    as_json: bool = typer.Option(False, "--json"),
+) -> None:
+    """Index your own local licensed Aspen Plus Help archives/CLI docs/example PDFs into a local FTS5 SQLite DB."""
+    res = AspenAuto().init_local_help_index(
+        aspen_plus_root=aspen_root,
+        html_dirs=list(html_dir) if html_dir else None,
+        help_files=list(help_file) if help_file else None,
+        examples_dir=examples_dir,
+        output_db_path=output_db,
+        seven_zip_path=seven_zip,
+        include_examples_pdf=not no_pdfs,
+    )
+    if as_json:
+        _emit_json(res)
+    else:
+        console.print(
+            f"[bold green]Indexed Help FTS5[/bold green] {res['topics_indexed']} topics "
+            f"({res['subsystems_count']} subsystems) + {res['examples_indexed']} example PDFs -> {res['output_db_path']}"
+        )
+        for w in res.get("warnings", []):
+            console.print(f"[yellow]Warning:[/yellow] {w}")
 
 
 @app.command("run-model")

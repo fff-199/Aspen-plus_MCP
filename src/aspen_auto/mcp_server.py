@@ -94,6 +94,36 @@ def resource_health() -> str:
     return json.dumps(get_engine().health(), indent=2, ensure_ascii=False)
 
 
+@mcp.resource("aspen://knowledge/inp-cookbook")
+def resource_inp_cookbook() -> str:
+    """Clean-room .inp sentence cookbook: file skeleton, stream substreams, unit blocks, inline units, and COM-only fields."""
+    return _read_kit_file("inp_sentence_cookbook.md")
+
+
+@mcp.resource("aspen://knowledge/distillation-guide")
+def resource_distillation_guide() -> str:
+    """RadFrac DOF, complex pressure-swing/double-effect distillation, 3-phase VLLE, Bennett-83/Fair-61 hydraulics, and RateSep guide."""
+    return _read_kit_file("distillation_engineering_guide.md")
+
+
+@mcp.resource("aspen://knowledge/property-electrolyte-guide")
+def resource_property_electrolyte_guide() -> str:
+    """First-principles gamma-phi vs phi-phi selection, BIP discipline, ELECNRTL vs ENRTL-RK, K-STOIC basis, and Pitzer guide."""
+    return _read_kit_file("property_and_electrolyte_guide.md")
+
+
+@mcp.resource("aspen://knowledge/reactors-solids-guide")
+def resource_reactors_solids_guide() -> str:
+    """Reactor family selection, Ea unit underflow guard, LHHW rules, and solids/PSD/NC/Dryer/Cfuge/FluidBed guidelines."""
+    return _read_kit_file("reactors_and_solids_guide.md")
+
+
+@mcp.resource("aspen://knowledge/analysis-eo-guide")
+def resource_analysis_eo_guide() -> str:
+    """SENSITIVITY grids, DESIGN-SPEC inline specs, CALCULATOR col-7 Fortran, CONVERGENCE/TEAR, and SM-to-EO workflow."""
+    return _read_kit_file("analysis_and_eo_guide.md")
+
+
 # ======================================================================
 # MCP Prompts (Guided Chemical Engineering Workflows)
 # ======================================================================
@@ -168,7 +198,7 @@ def aspen_block_recipe(
     query: str | None = None,
     limit: int = 20,
 ) -> dict[str, Any]:
-    """Look up verified .inp sentence recipes and coverage metadata (25 built-in core unit blocks; expandable via optional local KB)."""
+    """Look up verified .inp sentence recipes and coverage metadata (60 built-in standard unit blocks; expandable via optional local KB)."""
     return get_engine().get_block_recipe(block_type=block_type, status=status, query=query, limit=limit)
 
 
@@ -178,7 +208,7 @@ def aspen_kop_lookup(
     query: str | None = None,
     limit: int = 20,
 ) -> dict[str, Any]:
-    """Look up KOP option-code semantics (3 built-in models: PITZER, BK10, ENRTL; expandable via optional local KB)."""
+    """Look up KOP option-code semantics (22 built-in core thermodynamic models; expandable via optional local KB)."""
     return get_engine().lookup_kop(model=model, query=query, limit=limit)
 
 
@@ -189,7 +219,7 @@ def aspen_help_search(
     limit: int = 10,
     examples_only: bool = False,
 ) -> dict[str, Any]:
-    """Search an optional user-provided local Aspen Plus Help FTS5 index (requires ASPEN_HELP_DB or ASPEN_KB_ROOT; returns empty if unconfigured)."""
+    """Search the local Aspen Plus Help FTS5 index (generate locally via `aspen-cli init-help` on a licensed install, or set ASPEN_HELP_DB)."""
     return get_engine().search_help(query=query, subsystem=subsystem, limit=limit, examples_only=examples_only)
 
 
@@ -225,7 +255,7 @@ def aspen_property_select(
     nonideal: bool = False,
     top_n: int = 5,
 ) -> dict[str, Any]:
-    """Recommend ranked Aspen Plus property methods (51 built-in OptionSets; optional local KB adds SQL BIP coverage) with warnings and starter .inp snippet."""
+    """Recommend ranked Aspen Plus property methods (80 built-in OptionSets; optional local KB adds SQL BIP coverage) with warnings and starter .inp snippet."""
     return get_engine().select_property_method(
         components,
         temp_c=temp_c,
@@ -240,7 +270,7 @@ def aspen_property_select(
 
 @mcp.tool()
 def aspen_property_explain(opset: str) -> dict[str, Any]:
-    """Inspect the 4-layer anatomy (routes, models, KOPs, compatible databanks, silent risks) of built-in OptionSets (51 built-in; expandable via optional local KB)."""
+    """Inspect the 4-layer anatomy (routes, models, KOPs, compatible databanks, silent risks) of built-in OptionSets (80 built-in; expandable via optional local KB)."""
     return get_engine().explain_property_method(opset)
 
 

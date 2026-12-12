@@ -2,16 +2,16 @@
 
 ## 1. Multi-Core Design (5 Agent Surfaces, 1 Clean-Room Engine)
 
-1. **MCP Server (`aspen-mcp`)**: 43 typed tools across 7 domains + 4 Knowledge Resources (`aspen://knowledge/...`) + 3 chemical engineering prompts (`stdio` / `streamable-http` / `sse`).
+1. **MCP Server (`aspen-mcp`)**: 43 typed tools across 7 domains + 9 Knowledge Resources (`aspen://knowledge/...`) + 3 chemical engineering prompts (`stdio` / `streamable-http` / `sse`).
 2. **Python SDK (`from aspen_auto import AspenAuto`)**: High-bandwidth object API for code-writing agents, Jupyter, and SciPy optimization loops.
-3. **Rich CLI (`aspen-cli`)**: 21 commands with dual table / `--json` terminal interface and `0/1/2` preflight exit codes.
-4. **Agent Knowledge Kit (`agent_kit/`)**: Concise mental model, iron rules, 12 confirmed dead ends, and routing guide.
+3. **Rich CLI (`aspen-cli`)**: 22 commands with dual table / `--json` terminal interface and `0/1/2` preflight exit codes.
+4. **Agent Knowledge Kit (`agent_kit/`)**: 8 clean-room engineering guides covering mental model, iron rules, 12 confirmed dead ends, `.inp` cookbook, distillation/hydraulics/RateSep, property methods & electrolytes, reactors & solids/PSD, analysis tools & EO mode, and routing.
 5. **Streamable-HTTP Gateway**: Optional `ASPEN_MCP_API_KEY` Bearer auth + `/health` & `/session/status` endpoints sharing one cross-process COM lock.
 
 ## 2. Clean-Room & Portability Architecture
 
 - **Zero proprietary files bundled**: All core modules (`catalog`, `thermo`, `preflight`, `builder`, `runtime`, `diagnostics`, `workflows`) run completely standalone with zero external repository dependency.
-- **Local XML Schema Indexer (`aspen-cli init-index`)**: Users with a licensed local Aspen Plus installation can index their own `Engine\Dat\*.xml` into `~/.aspen_auto_cache/schema_dictionary.json`.
+- **Local XML & Help Indexers (`aspen-cli init-index`, `aspen-cli init-help`)**: Users with a licensed local Aspen Plus installation can locally index their own `Engine\Dat\*.xml` schemas into `~/.aspen_auto_cache/schema_dictionary.json` and their own built-in Help archives / CLI docs / example PDFs into `~/.aspen_auto_cache/aspen_help.db` (SQLite FTS5).
 - **Multi-Version Registry Discovery**: Auto-detects Aspen Plus V11–V14.5 via Windows Registry (`Apwn.Document` CLSID) and selects matching pure databanks (`APV110 PURE37` .. `APV145 PURE40`).
 - **Optional External KB Plugin (`ASPEN_KB_ROOT`)**: Advanced local user knowledge bases can be attached via environment variable without shipping private data in Git.
 

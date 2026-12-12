@@ -101,6 +101,27 @@ class AspenAuto:
     ) -> dict[str, Any]:
         return self.catalog.init_local_index(engine_dat_dir=engine_dat_dir, output_path=output_path)
 
+    def init_local_help_index(
+        self,
+        *,
+        aspen_plus_root: str | Path | None = None,
+        html_dirs: list[str | Path] | None = None,
+        help_files: list[str | Path] | None = None,
+        examples_dir: str | Path | None = None,
+        output_db_path: str | Path | None = None,
+        seven_zip_path: str | Path | None = None,
+        include_examples_pdf: bool = True,
+    ) -> dict[str, Any]:
+        return self.catalog.init_local_help_index(
+            aspen_plus_root=aspen_plus_root,
+            html_dirs=html_dirs,
+            help_files=help_files,
+            examples_dir=examples_dir,
+            output_db_path=output_db_path,
+            seven_zip_path=seven_zip_path,
+            include_examples_pdf=include_examples_pdf,
+        )
+
     # ==================================================================
     # 2. Thermodynamics & Decryption
     # ==================================================================

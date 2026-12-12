@@ -12,50 +12,27 @@ from ..bridge import OptionalKBBridge
 from ..config import AspenAutoConfig, get_config
 from ..models import DeadEndHit, DeadEndReport
 from .handbook import PUBLIC_SPECIES_HANDBOOK, PUBLIC_SPECIES_COUNT
-from .indexer import build_local_schema_index
+from .indexer import build_local_help_index, build_local_schema_index
 
-# Built-in verified .inp recipes for the 25 core Aspen Plus unit operations
+# Built-in Clean-Room .inp recipes for 60 standard Aspen Plus unit operations
 VERIFIED_BLOCK_SNIPPETS: dict[str, dict[str, Any]] = {
+    # --- Mixers, Splitters & Stream Manipulators (8) ---
     "MIXER": {"status": "VERIFIED", "snippet": "BLOCK M1 MIXER\n    PARAM PRES=1.013", "ports": "IN=F1 F2 / OUT=P1"},
-    "HEATER": {"status": "VERIFIED", "snippet": "BLOCK H1 HEATER\n    PARAM TEMP=95 PRES=1.013", "ports": "IN=F1 / OUT=P1"},
-    "FLASH2": {"status": "VERIFIED", "snippet": "BLOCK F1 FLASH2\n    PARAM TEMP=80 PRES=1.013", "ports": "IN=F1 / OUT=V1 L1"},
-    "PUMP": {"status": "VERIFIED", "snippet": "BLOCK P1 PUMP\n    PARAM PRES=5.0 EFF=0.75", "ports": "IN=F1 / OUT=P1"},
     "FSPLIT": {"status": "VERIFIED", "snippet": "BLOCK SP1 FSPLIT\n    FRAC PURGE 0.05", "ports": "IN=F1 / OUT=PURGE RECYCLE"},
-    "RSTOIC": {
-        "status": "VERIFIED",
-        "snippet": "BLOCK R1 RSTOIC\n    PARAM TEMP=95 PRES=1.013\n    STOIC 1 MIXED A -1. / B 1.\n    CONV 1 MIXED A 0.85",
-        "ports": "IN=F1 / OUT=P1",
-    },
-    "RCSTR": {
-        "status": "VERIFIED",
-        "snippet": "BLOCK R1 RCSTR\n    PARAM TEMP=95 PRES=1.013 VOL=10.0\n    REACTIONS RXN-IDS=R-1\n; COM patch for liquid phase: \\Data\\Blocks\\R1\\Input\\PHASE = 'L'",
-        "ports": "IN=F1 / OUT=P1",
-    },
-    "RPLUG": {
-        "status": "VERIFIED",
-        "snippet": "BLOCK R1 RPLUG\n    PARAM TYPE=ISOTHERMAL LENGTH=5.0 DIAM=0.5 PRES=2.0 TEMP=250.0 NPOINT=20\n    REACTIONS RXN-IDS=R-1",
-        "ports": "IN=F1 / OUT=P1",
-    },
-    "RGIBBS": {
-        "status": "VERIFIED",
-        "snippet": "BLOCK RG1 RGIBBS\n    PARAM PRES=1.013 TEMP=700\n    PROD H2 / CO / CO2 / H2O / CH4\n; Verify mass balance via ELEMENT/ATOM conservation, not total moles.",
-        "ports": "IN=F1 / OUT=P1",
-    },
-    "RYIELD": {
-        "status": "VERIFIED",
-        "snippet": "BLOCK RY1 RYIELD\n    PARAM TEMP=100 PRES=1.013\n    MASS-YIELD MIXED PROD1 0.8 / PROD2 0.2",
-        "ports": "IN=F1 / OUT=P1",
-    },
-    "REQUIL": {
-        "status": "VERIFIED",
-        "snippet": "BLOCK RE1 REQUIL\n    PARAM TEMP=150 PRES=2.0\n    REACTIONS RXN-IDS=R-EQ",
-        "ports": "IN=F1 / OUT=P1",
-    },
-    "RBATCH": {
-        "status": "VERIFIED",
-        "snippet": "BLOCK RB1 RBATCH\n    PARAM TEMP=80 PRES=1.013\n    REACTIONS RXN-IDS=R-1",
-        "ports": "IN=F1 / OUT=P1",
-    },
+    "SSPLIT": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK SS1 SSPLIT\n    FRAC MIXED S-OVER 0.5\n    FRAC CISOLID S-OVER 0.95", "ports": "IN=F1 / OUT=S-OVER S-UNDER"},
+    "DUPL": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK D1 DUPL", "ports": "IN=F1 / OUT=COPY1 COPY2"},
+    "MULT": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK ML1 MULT\n    PARAM FACTOR=2.0", "ports": "IN=F1 / OUT=P1"},
+    "CLCHNG": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK CC1 CLCHNG\n    SUBSTREAM-MAP MIXED MIXED", "ports": "IN=F1 / OUT=P1"},
+    "TRANSFER": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK TR1 TRANSFER\n    SET-STREAM DEST=S2", "ports": "IN=S1 / OUT=S2"},
+    "BALANCE": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK BAL1 BALANCE\n    BALANCE-TYPE MASS", "ports": "IN=F1 / OUT=P1"},
+    # --- Separators, Flash & Columns (13) ---
+    "FLASH2": {"status": "VERIFIED", "snippet": "BLOCK F1 FLASH2\n    PARAM TEMP=80 PRES=1.013", "ports": "IN=F1 / OUT=V1 L1"},
+    "FLASH3": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK F3 FLASH3\n    PARAM TEMP=40 PRES=1.013 KEY-COMP=H2O", "ports": "IN=F1 / OUT=V1 L1 L2"},
+    "DECANTER": {"status": "HARVESTED", "snippet": "BLOCK D1 DECANTER\n    PARAM TEMP=40 PRES=1.013 L2-COMPS=H2O", "ports": "IN=F1 / OUT=L1 L2"},
+    "SEP": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK S1 SEP\n    FRAC STREAM=TOP SUBSTREAM=MIXED COMPS=BENZENE FRACS=0.99", "ports": "IN=F1 / OUT=TOP BOT"},
+    "SEP2": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK S2 SEP2\n    FRAC STREAM=TOP SUBSTREAM=MIXED COMPS=BENZENE FRACS=0.99", "ports": "IN=F1 / OUT=TOP BOT"},
+    "DSTWU": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK DS1 DSTWU\n    PARAM LIGHTKEY=BENZENE RECOVL=0.99 HEAVYKEY=TOLUENE RECOVH=0.01 PTOP=1.013 PBOT=1.05 RR=-1.3", "ports": "IN=FEED / OUT=DIST BTM"},
+    "DISTL": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK DL1 DISTL\n    PARAM NSTAGE=15 FEED-STAGE=8 RR=2.0 D:F=0.5 PTOP=1.013 PBOT=1.05", "ports": "IN=FEED / OUT=DIST BTM"},
     "RADFRAC": {
         "status": "VERIFIED",
         "snippet": (
@@ -69,6 +46,13 @@ VERIFIED_BLOCK_SNIPPETS: dict[str, dict[str, Any]] = {
         ),
         "ports": "IN=FEED / OUT=DIST BTM",
     },
+    "EXTRACT": {"status": "HARVESTED", "snippet": "BLOCK EX1 EXTRACT\n    PARAM NSTAGE=6\n    FEEDS FEED 1 / SOLV 6\n    PRODUCTS RAFF 6 L1 / EXTR 1 L2", "ports": "IN=FEED SOLV / OUT=RAFF EXTR"},
+    "PETROFRAC": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK PF1 PETROFRAC\n    PARAM NSTAGE=25\n    COL-CONFIG CONDENSER=PARTIAL-V-L\n    FEEDS CRUDE 22\n    PRODUCTS OVHD 1 V / BTM 25 L\n    P-SPEC 1 1.5", "ports": "IN=CRUDE / OUT=OVHD BTM"},
+    "MULTIFRAC": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK MF1 MULTIFRAC\n    COLUMN C1 NSTAGE=15 CONDENSER=TOTAL\n    FEEDS C1 FEED 8\n    PRODUCTS C1 DIST 1 L / C1 BTM 15 L", "ports": "IN=FEED / OUT=DIST BTM"},
+    "SCFRAC": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK SC1 SCFRAC\n    PARAM NSTAGE=10 PTOP=1.013", "ports": "IN=FEED / OUT=DIST BTM"},
+    "BATCHFRAC": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK BF1 BATCHFRAC\n    PARAM NSTAGE=10\n    COL-CONFIG CONDENSER=TOTAL\n    P-SPEC 1 1.013", "ports": "IN=CHARGE / OUT=DIST"},
+    # --- Heat Exchangers (5) ---
+    "HEATER": {"status": "VERIFIED", "snippet": "BLOCK H1 HEATER\n    PARAM TEMP=95 PRES=1.013", "ports": "IN=F1 / OUT=P1"},
     "HEATX": {
         "status": "VERIFIED",
         "snippet": (
@@ -80,17 +64,79 @@ VERIFIED_BLOCK_SNIPPETS: dict[str, dict[str, Any]] = {
         ),
         "ports": "IN=H-IN C-IN / OUT=H-OUT C-OUT",
     },
+    "MHEATX": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK MH1 MHEATX\n    HOT-SIDE IN=H1 OUT=H2 TEMP=60\n    COLD-SIDE IN=C1 OUT=C2", "ports": "IN=H1 C1 / OUT=H2 C2"},
+    "HXFLUX": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK HF1 HXFLUX\n    PARAM U=500.0 AREA=10.0", "ports": "IN=Q-IN / OUT=Q-OUT"},
+    "HETRAN": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK HT1 HETRAN\n    PARAM CALC-TYPE=SIMULATION", "ports": "IN=H-IN C-IN / OUT=H-OUT C-OUT"},
+    # --- Reactors (8) ---
+    "RSTOIC": {
+        "status": "VERIFIED",
+        "snippet": "BLOCK R1 RSTOIC\n    PARAM TEMP=95 PRES=1.013\n    STOIC 1 MIXED A -1. / B 1.\n    CONV 1 MIXED A 0.85",
+        "ports": "IN=F1 / OUT=P1",
+    },
+    "RYIELD": {
+        "status": "VERIFIED",
+        "snippet": "BLOCK RY1 RYIELD\n    PARAM TEMP=100 PRES=1.013\n    MASS-YIELD MIXED PROD1 0.8 / PROD2 0.2",
+        "ports": "IN=F1 / OUT=P1",
+    },
+    "REQUIL": {
+        "status": "VERIFIED",
+        "snippet": "BLOCK RE1 REQUIL\n    PARAM TEMP=150 PRES=2.0\n    REACTIONS RXN-IDS=R-EQ",
+        "ports": "IN=F1 / OUT=P1",
+    },
+    "RGIBBS": {
+        "status": "VERIFIED",
+        "snippet": "BLOCK RG1 RGIBBS\n    PARAM PRES=1.013 TEMP=700\n    PROD H2 / CO / CO2 / H2O / CH4\n; Verify mass balance via ELEMENT/ATOM conservation, not total moles.",
+        "ports": "IN=F1 / OUT=P1",
+    },
+    "RCSTR": {
+        "status": "VERIFIED",
+        "snippet": "BLOCK R1 RCSTR\n    PARAM TEMP=95 PRES=1.013 VOL=10.0\n    REACTIONS RXN-IDS=R-1\n; COM patch for liquid phase: \\Data\\Blocks\\R1\\Input\\PHASE = 'L'",
+        "ports": "IN=F1 / OUT=P1",
+    },
+    "RPLUG": {
+        "status": "VERIFIED",
+        "snippet": "BLOCK R1 RPLUG\n    PARAM TYPE=ISOTHERMAL LENGTH=5.0 DIAM=0.5 PRES=2.0 TEMP=250.0 NPOINT=20\n    REACTIONS RXN-IDS=R-1",
+        "ports": "IN=F1 / OUT=P1",
+    },
+    "RBATCH": {
+        "status": "VERIFIED",
+        "snippet": "BLOCK RB1 RBATCH\n    PARAM TEMP=80 PRES=1.013\n    REACTIONS RXN-IDS=R-1",
+        "ports": "IN=F1 / OUT=P1",
+    },
+    "ELECTROLYZER": {
+        "status": "CLEANROOM_SYNTAX",
+        "snippet": "BLOCK EL1 ELECTROLYZER\n    PARAM TEMP=70 PRES=1.013 CURRENT=1000.0",
+        "ports": "IN=ANODE-IN CATHODE-IN / OUT=ANODE-OUT CATHODE-OUT",
+    },
+    # --- Pressure Changers & Piping (6) ---
+    "PUMP": {"status": "VERIFIED", "snippet": "BLOCK P1 PUMP\n    PARAM PRES=5.0 EFF=0.75", "ports": "IN=F1 / OUT=P1"},
     "COMPR": {"status": "HARVESTED", "snippet": "BLOCK K1 COMPR\n    PARAM TYPE=ISENTROPIC PRES=5.0 SEFF=0.78", "ports": "IN=F1 / OUT=P1"},
     "MCOMPR": {"status": "HARVESTED", "snippet": "BLOCK MK1 MCOMPR\n    PARAM NSTAGE=3 TYPE=ISENTROPIC PRES=15.0", "ports": "IN=F1 / OUT=P1"},
+    "VALVE": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK V1 VALVE\n    PARAM P-OUT=1.013", "ports": "IN=F1 / OUT=P1"},
     "PIPE": {"status": "HARVESTED", "snippet": "BLOCK L1 PIPE\n    PARAM LENGTH=50.0 DIAM=0.1", "ports": "IN=F1 / OUT=P1"},
-    "DECANTER": {"status": "HARVESTED", "snippet": "BLOCK D1 DECANTER\n    PARAM TEMP=40 PRES=1.013 L2-COMPS=H2O", "ports": "IN=F1 / OUT=L1 L2"},
-    "EXTRACT": {"status": "HARVESTED", "snippet": "BLOCK EX1 EXTRACT\n    PARAM NSTAGE=6\n    FEEDS FEED 1 / SOLV 6\n    PRODUCTS RAFF 6 L1 / EXTR 1 L2", "ports": "IN=FEED SOLV / OUT=RAFF EXTR"},
+    "PIPELINE": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK PL1 PIPELINE\n    SEGMENT 1 LENGTH=100.0 DIAM=0.15", "ports": "IN=F1 / OUT=P1"},
+    # --- Solids, Particle & Multiphase Operations (15) ---
     "CRUSHER": {"status": "VERIFIED", "snippet": "BLOCK CR1 CRUSHER\n    PARAM TYPE=JAW CSS=0.01 OSS=0.02", "ports": "IN=S1 / OUT=S2"},
     "SCREEN": {"status": "VERIFIED", "snippet": "BLOCK SC1 SCREEN\n    PARAM OPENING=0.005 EFF=0.9", "ports": "IN=S1 / OUT=OVER UNDER"},
     "CYCLONE": {"status": "VERIFIED", "snippet": "BLOCK CY1 CYCLONE\n    PARAM DIAM=0.5", "ports": "IN=G1 / OUT=GAS SOLIDS"},
-    "FLUIDBED": {"status": "VERIFIED", "snippet": "BLOCK FB1 FLUIDBED\n    PARAM TEMP=850 PRES=1.013\n    REACTIONS RXN-ID=R-1", "ports": "IN=GAS SOLID / OUT=OFFGAS PROD"},
-    "DRYER": {"status": "VERIFIED", "snippet": "BLOCK DR1 DRYER\n    PARAM TYPE=CONVECTIVE TEMP=120", "ports": "IN=WET GAS / OUT=DRY EXHAUST"},
+    "HYCYC": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK HC1 HYCYC\n    PARAM DIAM=0.15", "ports": "IN=SLURRY / OUT=OVERFLOW UNDERFLOW"},
     "CFUGE": {"status": "VERIFIED", "snippet": "BLOCK CF1 CFUGE\n    PARAM TYPE=PUSHER\n; Cake porosity valid envelope: [0.24, 0.95]", "ports": "IN=SLURRY / OUT=CAKE FILTRATE"},
+    "FILTER": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK FL1 FILTER\n    PARAM TYPE=ROTARY-VACUUM", "ports": "IN=SLURRY / OUT=CAKE FILTRATE"},
+    "SWASH": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK SW1 SWASH\n    PARAM MIXING-EFF=0.9", "ports": "IN=CAKE-IN WASH-IN / OUT=CAKE-OUT FILT-OUT"},
+    "CCD": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK CD1 CCD\n    PARAM NSTAGE=4", "ports": "IN=SLURRY WASH / OUT=UNDER OVER"},
+    "FABFL": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK FF1 FABFL\n    PARAM EFF=0.995", "ports": "IN=DUSTY-GAS / OUT=CLEAN-GAS DUST"},
+    "ESP": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK ES1 ESP\n    PARAM EFF=0.99", "ports": "IN=DUSTY-GAS / OUT=CLEAN-GAS DUST"},
+    "VSCRUB": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK VS1 VSCRUB\n    PARAM THROAT-DIAM=0.2", "ports": "IN=GAS LIQ / OUT=CLEAN-GAS SLURRY"},
+    "DRYER": {"status": "VERIFIED", "snippet": "BLOCK DR1 DRYER\n    PARAM TYPE=CONVECTIVE TEMP=120", "ports": "IN=WET GAS / OUT=DRY EXHAUST"},
+    "FLUIDBED": {"status": "VERIFIED", "snippet": "BLOCK FB1 FLUIDBED\n    PARAM TEMP=850 PRES=1.013\n    REACTIONS RXN-ID=R-1", "ports": "IN=GAS SOLID / OUT=OFFGAS PROD"},
+    "CRYSTALLIZER": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK CRYS1 CRYSTALLIZER\n    PARAM TEMP=25 PRES=1.013", "ports": "IN=FEED / OUT=SLURRY"},
+    "GRANULATOR": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK GR1 GRANULATOR\n    PARAM TEMP=60", "ports": "IN=POWDER BINDER / OUT=GRANULES"},
+    # --- Hierarchy, User Models & Utilities (5) ---
+    "HIERARCHY": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK HSUB HIERARCHY", "ports": "IN=F1 / OUT=P1"},
+    "MAKEUP": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK MU1 MAKEUP\n    PARAM TARGET-FLOW=100.0", "ports": "IN=FEED / OUT=OUT"},
+    "USER": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK U1 USER\n    SUBROUTINE MODEL=MYUSR", "ports": "IN=F1 / OUT=P1"},
+    "USER2": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK U2 USER2\n    SUBROUTINE MODEL=MYUSR2", "ports": "IN=F1 / OUT=P1"},
+    "USER3": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK U3 USER3\n    SUBROUTINE MODEL=MYUSR3", "ports": "IN=F1 / OUT=P1"},
 }
 
 # Public handbook alias (150+ industrial chemicals & ions)
@@ -129,7 +175,11 @@ BUILTIN_KOP_MODELS: dict[str, Any] = {
         "KOP(1)": [
             {"value": "0", "description": "Default unsymmetrical mixing (Pitzer-1975 rational approximation)"},
             {"value": "1", "description": "Numerical quadrature for unsymmetrical electrostatic mixing E_theta"},
-        ]
+        ],
+        "KOP(2)": [
+            {"value": "0", "description": "Standard Debye-Huckel A_phi temperature correlation"},
+            {"value": "1", "description": "Bradley-Pitzer dielectric constant / A_phi extension"},
+        ],
     },
     "BK10": {
         "KOP(1)": [
@@ -139,7 +189,125 @@ BUILTIN_KOP_MODELS: dict[str, Any] = {
     },
     "GMRENON": {
         "KOP(1)": [
-            {"value": "0", "description": "Standard NRTL activity coefficient model"},
+            {"value": "0", "description": "Standard NRTL activity coefficient model (Renon-Prausnitz)"},
+            {"value": "1", "description": "NRTL with extended temperature dependence"},
+        ],
+        "KOP(2)": [
+            {"value": "0", "description": "Use Dataset 1 (NRTL-1) binary interaction parameters"},
+            {"value": "1", "description": "Use Dataset 2 (NRTL-2, often LLE-fitted) parameters"},
+        ],
+    },
+    "GMUNIQ": {
+        "KOP(1)": [
+            {"value": "0", "description": "Standard UNIQUAC (Abrams-Prausnitz) combinatorial + residual terms"},
+        ],
+        "KOP(2)": [
+            {"value": "0", "description": "Use Dataset 1 (UNIQ-1) parameters"},
+            {"value": "1", "description": "Use Dataset 2 (UNIQ-2) parameters"},
+        ],
+    },
+    "GMWILS": {
+        "KOP(1)": [
+            {"value": "0", "description": "Standard Wilson activity coefficient equation (VLE only; cannot split LLE)"},
+        ]
+    },
+    "GMELC": {
+        "KOP(1)": [
+            {"value": "0", "description": "Symmetric reference state Electrolyte NRTL (ELECNRTL default)"},
+            {"value": "1", "description": "Unsymmetric aqueous infinite-dilution reference state"},
+        ],
+        "KOP(2)": [
+            {"value": "0", "description": "Include Born solvation term for mixed-solvent electrolyte systems"},
+            {"value": "1", "description": "Omit Born term (pure aqueous solvent baseline)"},
+        ],
+    },
+    "GMENRTL": {
+        "KOP(1)": [
+            {"value": "0", "description": "Unsymmetric Electrolyte NRTL (ENRTL-RK); requires ACIDGAS/GMENCC parameters"},
+        ]
+    },
+    "GMUFAC": {
+        "KOP(1)": [
+            {"value": "0", "description": "Original UNIFAC VLE parameter table"},
+            {"value": "1", "description": "UNIFAC LLE parameter table"},
+        ]
+    },
+    "GMUFD": {
+        "KOP(1)": [
+            {"value": "0", "description": "Modified UNIFAC (Dortmund) temperature-dependent group interaction table"},
+        ]
+    },
+    "GMUFB": {
+        "KOP(1)": [
+            {"value": "0", "description": "Modified UNIFAC (Lyngby) group interaction table"},
+        ]
+    },
+    "GMCOSMO": {
+        "KOP(1)": [
+            {"value": "0", "description": "COSMO-SAC 2002 (Lin-Sandler) sigma-profile activity coefficient model"},
+            {"value": "1", "description": "COSMO-SAC 2010 / dispersion-enhanced formulation"},
+        ]
+    },
+    "ESPR": {
+        "KOP(1)": [
+            {"value": "0", "description": "Peng-Robinson EOS with standard Soave alpha function"},
+            {"value": "1", "description": "Peng-Robinson EOS with Boston-Mathias supercritical alpha extrapolation"},
+        ],
+        "KOP(2)": [
+            {"value": "0", "description": "Standard quadratic van der Waals mixing rule"},
+            {"value": "1", "description": "Volume-translated Peng-Robinson liquid density correction"},
+        ],
+    },
+    "ESPRSTD": {
+        "KOP(1)": [
+            {"value": "0", "description": "Standard Peng-Robinson EOS (PENG-ROB default)"},
+        ]
+    },
+    "ESRKS": {
+        "KOP(1)": [
+            {"value": "0", "description": "Soave-Redlich-Kwong EOS with standard Soave alpha"},
+            {"value": "1", "description": "SRK with Boston-Mathias supercritical alpha (RKS-BM)"},
+        ]
+    },
+    "ESRKSTD": {
+        "KOP(1)": [
+            {"value": "0", "description": "Standard SRK EOS with Kabadi-Danner water-hydrocarbon extension option"},
+        ]
+    },
+    "ESPSRK": {
+        "KOP(1)": [
+            {"value": "0", "description": "Predictive SRK (Holderbaum-Gmehling) coupling SRK EOS with UNIFAC gE"},
+        ]
+    },
+    "ESPCSAFT": {
+        "KOP(1)": [
+            {"value": "0", "description": "Gross-Sadowski Perturbed-Chain SAFT EOS"},
+            {"value": "1", "description": "Include polar/associating segment contributions when parameters exist"},
+        ]
+    },
+    "ESCPA": {
+        "KOP(1)": [
+            {"value": "0", "description": "Cubic-Plus-Association EOS (SRK + Wertheim hydrogen-bonding term)"},
+        ]
+    },
+    "ESHOC": {
+        "KOP(1)": [
+            {"value": "0", "description": "Hayden-O'Connell second virial EOS with chemical dimerization theory (carboxylic acids)"},
+        ]
+    },
+    "ESLK": {
+        "KOP(1)": [
+            {"value": "0", "description": "Lee-Kesler-Plocker corresponding-states EOS for light hydrocarbons/cryogenics"},
+        ]
+    },
+    "ESBWR": {
+        "KOP(1)": [
+            {"value": "0", "description": "Benedict-Webb-Rubin-Starling multi-parameter EOS for LNG / cryogenic gas"},
+        ]
+    },
+    "STEAMNBS": {
+        "KOP(1)": [
+            {"value": "0", "description": "NBS/NRC 1984 steam tables (Haar-Gallagher-Kell) for pure H2O"},
         ]
     },
 }
@@ -188,6 +356,28 @@ class CatalogService:
         output_path: str | Path | None = None,
     ) -> dict[str, Any]:
         return build_local_schema_index(self.config, engine_dat_dir=engine_dat_dir, output_path=output_path)
+
+    def init_local_help_index(
+        self,
+        *,
+        aspen_plus_root: str | Path | None = None,
+        html_dirs: list[str | Path] | None = None,
+        help_files: list[str | Path] | None = None,
+        examples_dir: str | Path | None = None,
+        output_db_path: str | Path | None = None,
+        seven_zip_path: str | Path | None = None,
+        include_examples_pdf: bool = True,
+    ) -> dict[str, Any]:
+        return build_local_help_index(
+            self.config,
+            aspen_plus_root=aspen_plus_root,
+            html_dirs=html_dirs,
+            help_files=help_files,
+            examples_dir=examples_dir,
+            output_db_path=output_db_path,
+            seven_zip_path=seven_zip_path,
+            include_examples_pdf=include_examples_pdf,
+        )
 
     def _load_schema_entries(self) -> tuple[list[dict[str, Any]], str]:
         if self.config.local_schema_index_path.exists():
@@ -301,7 +491,7 @@ class CatalogService:
             if len(results) >= limit:
                 break
         return {
-            "source": "builtin_25_core_blocks",
+            "source": f"builtin_{len(VERIFIED_BLOCK_SNIPPETS)}_blocks",
             "total_block_types": len(VERIFIED_BLOCK_SNIPPETS),
             "returned": len(results),
             "blocks": results,
@@ -356,8 +546,9 @@ class CatalogService:
                 "count": 0,
                 "results": [],
                 "message": (
-                    "No local Help FTS5 index configured. Set ASPEN_HELP_DB to a locally extracted "
-                    "SQLite FTS5 help database (proprietary help content is not distributed in this repository)."
+                    "No local Help FTS5 index found. Run `aspen-cli init-help` on a machine with Aspen Plus "
+                    "installed, or set ASPEN_HELP_DB to a locally generated SQLite FTS5 help database "
+                    "(proprietary help content is never distributed in this repository)."
                 ),
             }
         hq = self.bridge.load_optional_script("help_query_72", "72_query_aspen_help.py")
@@ -368,14 +559,38 @@ class CatalogService:
                 rows = hq.cmd_examples(conn, query, limit=limit) if examples_only else hq.cmd_search(conn, query, subsystem=subsystem, limit=limit)
             else:
                 safe_q = " ".join(f'"{w.replace(chr(34), "")}"' for w in query.split() if w)
-                rows = [
-                    dict(r)
-                    for r in conn.execute(
-                        "SELECT t.subsystem, t.title, t.md_path, snippet(topics_fts, 4, '[', ']', '...', 24) AS snippet "
-                        "FROM topics_fts JOIN topics t ON t.id = topics_fts.rowid WHERE topics_fts MATCH ? LIMIT ?",
-                        (safe_q, limit),
-                    ).fetchall()
-                ]
+                if not safe_q:
+                    return {"available": True, "query": query, "count": 0, "results": []}
+                if examples_only:
+                    rows = [
+                        dict(r)
+                        for r in conn.execute(
+                            "SELECT e.pdf_name, e.pdf_path, e.page_count, snippet(examples_fts, 2, '[', ']', '...', 24) AS snippet "
+                            "FROM examples_fts JOIN examples e ON e.id = examples_fts.rowid "
+                            "WHERE examples_fts MATCH ? LIMIT ?",
+                            (safe_q, limit),
+                        ).fetchall()
+                    ]
+                elif subsystem:
+                    rows = [
+                        dict(r)
+                        for r in conn.execute(
+                            "SELECT t.subsystem, t.title, t.md_path, snippet(topics_fts, 4, '[', ']', '...', 24) AS snippet "
+                            "FROM topics_fts JOIN topics t ON t.id = topics_fts.rowid "
+                            "WHERE topics_fts MATCH ? AND lower(t.subsystem) = lower(?) LIMIT ?",
+                            (safe_q, subsystem, limit),
+                        ).fetchall()
+                    ]
+                else:
+                    rows = [
+                        dict(r)
+                        for r in conn.execute(
+                            "SELECT t.subsystem, t.title, t.md_path, snippet(topics_fts, 4, '[', ']', '...', 24) AS snippet "
+                            "FROM topics_fts JOIN topics t ON t.id = topics_fts.rowid "
+                            "WHERE topics_fts MATCH ? LIMIT ?",
+                            (safe_q, limit),
+                        ).fetchall()
+                    ]
             return {"available": True, "query": query, "count": len(rows), "results": rows}
         finally:
             conn.close()
@@ -444,7 +659,7 @@ class CatalogService:
                         "found": False,
                         "suggested_cid": cid,
                         "inp_line": f"    {cid} {up}",
-                        "warnings": warnings + ["Not in built-in 30-species handbook; verify databank name inside Aspen Plus."],
+                        "warnings": warnings + [f"Not in built-in {PUBLIC_SPECIES_COUNT}-species handbook; verify databank name inside Aspen Plus."],
                     }
                 )
             else:
