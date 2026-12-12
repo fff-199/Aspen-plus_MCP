@@ -653,6 +653,8 @@ class PreflightService:
         target = Path(file_path).resolve()
         if not target.exists():
             raise FileNotFoundError(f"Model file not found: {target}")
+        if target.is_dir():
+            raise ValueError(f"Expected a .inp or .bkp model file, but received a directory: {target}")
 
         ext_pf = self.bridge.load_optional_script("aspen_preflight", "aspen_preflight.py")
         if ext_pf is not None:

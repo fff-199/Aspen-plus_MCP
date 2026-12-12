@@ -147,7 +147,7 @@ def aspen_health_check() -> dict[str, Any]:
 
 @mcp.tool()
 def aspen_component_lookup(names: list[str]) -> dict[str, Any]:
-    """Resolve species names, formulas, or CAS numbers in APV140/APESV140/NISTV140 and validate <=8-char CIDs."""
+    """Resolve species names, formulas, or CAS numbers (181 built-in public species; expandable via optional local KB) and validate <=8-char CIDs."""
     return get_engine().lookup_components(names)
 
 
@@ -157,7 +157,7 @@ def aspen_schema_lookup(
     query: str | None = None,
     limit: int = 30,
 ) -> dict[str, Any]:
-    """Search 9,832 Aspen Plus Input/Output variable definitions from Engine\\Dat\\*.xml (69+ blocks)."""
+    """Search Aspen Plus Input/Output variable definitions (31 built-in core variables across 4 blocks; run `aspen-cli init-index` on a licensed install to index all local Engine\\Dat\\*.xml blocks)."""
     return get_engine().lookup_schema(block=block, query=query, limit=limit)
 
 
@@ -168,7 +168,7 @@ def aspen_block_recipe(
     query: str | None = None,
     limit: int = 20,
 ) -> dict[str, Any]:
-    """Look up verified .inp sentence recipes, coverage tier, and official example paths across all 74 block types."""
+    """Look up verified .inp sentence recipes and coverage metadata (25 built-in core unit blocks; expandable via optional local KB)."""
     return get_engine().get_block_recipe(block_type=block_type, status=status, query=query, limit=limit)
 
 
@@ -178,7 +178,7 @@ def aspen_kop_lookup(
     query: str | None = None,
     limit: int = 20,
 ) -> dict[str, Any]:
-    """Look up high-dimensional KOP option-code semantics across 129 Aspen Plus property models."""
+    """Look up KOP option-code semantics (3 built-in models: PITZER, BK10, ENRTL; expandable via optional local KB)."""
     return get_engine().lookup_kop(model=model, query=query, limit=limit)
 
 
@@ -189,7 +189,7 @@ def aspen_help_search(
     limit: int = 10,
     examples_only: bool = False,
 ) -> dict[str, Any]:
-    """Search the local Aspen Plus V14 official Help FTS5 index (9,740 topics and 127 example PDFs)."""
+    """Search an optional user-provided local Aspen Plus Help FTS5 index (requires ASPEN_HELP_DB or ASPEN_KB_ROOT; returns empty if unconfigured)."""
     return get_engine().search_help(query=query, subsystem=subsystem, limit=limit, examples_only=examples_only)
 
 
@@ -225,7 +225,7 @@ def aspen_property_select(
     nonideal: bool = False,
     top_n: int = 5,
 ) -> dict[str, Any]:
-    """Recommend ranked Aspen Plus property methods with SQL BIP coverage, warnings, and starter .inp snippet."""
+    """Recommend ranked Aspen Plus property methods (51 built-in OptionSets; optional local KB adds SQL BIP coverage) with warnings and starter .inp snippet."""
     return get_engine().select_property_method(
         components,
         temp_c=temp_c,
@@ -240,7 +240,7 @@ def aspen_property_select(
 
 @mcp.tool()
 def aspen_property_explain(opset: str) -> dict[str, Any]:
-    """Inspect the 4-layer anatomy (routes, models, KOPs, compatible databanks, silent risks) of any of 161 OptionSets."""
+    """Inspect the 4-layer anatomy (routes, models, KOPs, compatible databanks, silent risks) of built-in OptionSets (51 built-in; expandable via optional local KB)."""
     return get_engine().explain_property_method(opset)
 
 
@@ -432,25 +432,39 @@ def aspen_diag_radfrac(
     block: str | None = None,
     include_telemetry: bool = True,
 ) -> dict[str, Any]:
-    """Run RadFrac health check (45) and stage/loop telemetry (47) on a .rep file or the active session."""
+    """Run RadFrac health check and stage profile diagnostics on a .rep file or the active session."""
     return get_engine().diagnose_radfrac(rep_path=rep_path, block=block, include_telemetry=include_telemetry)
 
 
 @mcp.tool()
 def aspen_diag_vlle(rep_path: str | None = None, block: str | None = None) -> dict[str, Any]:
-    """Run 3-phase VLLE & internal decanter diagnostics (48) on a .rep file or the active session."""
+    """Run 3-phase VLLE & internal decanter diagnostics on a .rep file or the active session."""
     return get_engine().diagnose_vlle(rep_path=rep_path, block=block)
 
 
 @mcp.tool()
-def aspen_diag_hydraulics(rep_path: str | None = None, block: str | None = None) -> dict[str, Any]:
-    """Run Bennett-83 tray hydraulics & 5-boundary flood/weep operating envelope (49) on a .rep file or active session."""
-    return get_engine().diagnose_hydraulics(rep_path=rep_path, block=block)
+def aspen_diag_hydraulics(
+    rep_path: str | None = None,
+    block: str | None = None,
+    diameter_m: float | None = None,
+    tray_spacing_m: float | None = None,
+    op_qv_m3_s: float | None = None,
+    op_ql_m3_s: float | None = None,
+) -> dict[str, Any]:
+    """Run Bennett-83 / Fair-61 tray hydraulics & operating envelope diagnostics; returns INSUFFICIENT_DATA with explicit assumptions if geometry/flows are absent from .rep."""
+    return get_engine().diagnose_hydraulics(
+        rep_path=rep_path,
+        block=block,
+        diameter_m=diameter_m,
+        tray_spacing_m=tray_spacing_m,
+        op_qv_m3_s=op_qv_m3_s,
+        op_ql_m3_s=op_ql_m3_s,
+    )
 
 
 @mcp.tool()
 def aspen_diag_ratesep(rep_path: str | None = None, block: str | None = None) -> dict[str, Any]:
-    """Run RateSep non-equilibrium mass-transfer diagnostics (60: Onda-68/BRF-85/Chilton-Colburn) on a .rep or active session."""
+    """Run RateSep non-equilibrium mass-transfer diagnostics (Onda-68 / Chilton-Colburn) on a .rep or active session."""
     return get_engine().diagnose_ratesep(rep_path=rep_path, block=block)
 
 
@@ -502,11 +516,20 @@ def aspen_analysis_append(
 
 
 @mcp.tool()
-def aspen_flowsheet_ir_schema() -> dict[str, Any]:
-    """Return the JSON Schema of FlowsheetIR so agents can construct 100% valid declarative flowsheet specs."""
+def aspen_flowsheet_ir_schema(compact: bool = False) -> dict[str, Any]:
+    """Return the JSON Schema of FlowsheetIR (pass compact=True for a concise field overview instead of full JSON Schema)."""
     from .builder import FlowsheetIR
 
-    return FlowsheetIR.model_json_schema()
+    full = FlowsheetIR.model_json_schema()
+    if not compact:
+        return full
+    return {
+        "title": full.get("title"),
+        "required": full.get("required", []),
+        "top_level_fields": list((full.get("properties") or {}).keys()),
+        "definitions": sorted((full.get("$defs") or {}).keys()),
+        "hint": "Call with compact=False to retrieve the complete JSON Schema.",
+    }
 
 
 # ======================================================================
@@ -520,6 +543,7 @@ def aspen_workflow_build_and_run(
     model_name: str = "aspen_model",
     visible: bool = True,
     close_after: bool = True,
+    enforce_preflight: bool = True,
     assumptions: list[str] | None = None,
 ) -> dict[str, Any]:
     """End-to-end closed loop: compile FlowsheetIR -> Step 5.5 preflight/BIP patch -> STA COM open -> Run2 -> <=3 repair rounds -> balances -> optional Step 9 delivery bundle."""
@@ -530,6 +554,7 @@ def aspen_workflow_build_and_run(
         model_name=model_name,
         visible=visible,
         close_after=close_after,
+        enforce_preflight=enforce_preflight,
         assumptions=assumptions,
     )
 
@@ -617,7 +642,7 @@ def aspen_deliver_bundle(
 
 
 # ======================================================================
-# Model Introspection & Safe Experimentation Tools (4 Tools -> 42 Total)
+# Model Introspection & Safe Experimentation Tools (5 Tools -> 43 Total)
 # ======================================================================
 @mcp.tool()
 def aspen_model_dossier() -> dict[str, Any]:

@@ -18,6 +18,7 @@ def build_and_run_flowsheet(
     visible: bool = True,
     pre_kill_wait: float = 8.0,
     close_after: bool = True,
+    enforce_preflight: bool = True,
     assumptions: list[str] | None = None,
 ) -> dict[str, Any]:
     """End-to-end closed-loop workflow: IR compile -> preflight/patch -> COM open -> Run2 -> <=3 repair rounds -> balances -> deliver."""
@@ -29,7 +30,7 @@ def build_and_run_flowsheet(
         comp = engine.compile_flowsheet(flowsheet_ir, run_preflight=True, write_inp_to=compiled_inp)
         opened = engine.open_session(
             compiled_inp,
-            enforce_preflight=True,
+            enforce_preflight=enforce_preflight,
             auto_preflight_patch=True,
             com_patches=comp.get("com_patch_plan"),
             visible=visible,

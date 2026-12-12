@@ -74,7 +74,14 @@ def extract_model_dossier(runtime: AspenRuntimeManager) -> dict[str, Any]:
         blocks_summary: list[dict[str, Any]] = []
         for b in topo.get("blocks", []):
             bn = tree.FindNode(rf"\Data\Blocks\{b}")
-            btype = getattr(bn, "Value", None) if bn is not None else None
+            btype: Any = None
+            if bn is not None:
+                try:
+                    btype = bn.AttributeValue(6)
+                except Exception:
+                    btype = None
+                if not btype:
+                    btype = getattr(bn, "Value", None)
             bstat, _ = _read_scalar(tree, rf"\Data\Blocks\{b}\Output\BLKSTAT")
             qcalc, q_u = _read_scalar(tree, rf"\Data\Blocks\{b}\Output\QCALC")
             cond_q, _ = _read_scalar(tree, rf"\Data\Blocks\{b}\Output\COND_DUTY")

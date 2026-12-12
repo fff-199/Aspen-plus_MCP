@@ -145,6 +145,8 @@ class AspenRuntimeManager:
         self._stripped_prop_tables: int = 0
         self._snapshots: dict[str, dict[str, Any]] = {}
         self._owned_session: bool = False
+        self._orphaned_after_timeout: bool = False
+        self._timeout_surviving_pids: list[int] = []
 
         atexit.register(self._atexit_cleanup)
 
@@ -228,6 +230,8 @@ class AspenRuntimeManager:
             "opened_at": self._opened_at,
             "run_count": self._run_count,
             "last_run_sec": self._last_run_sec,
+            "orphaned_after_timeout": self._orphaned_after_timeout,
+            "timeout_surviving_pids": list(self._timeout_surviving_pids),
             "last_health": self._last_health,
             "stripped_prop_tables": self._stripped_prop_tables,
             "snapshots": sorted(self._snapshots.keys()),
@@ -539,10 +543,14 @@ class AspenRuntimeManager:
                 results.append({"path": p, "ok": False, "error": "Node not found"})
                 continue
             try:
+                unit_applied = True
+                unit_warning: str | None = None
                 if unit:
                     try:
                         nd.SetValueUnitAndBasis(val, unit, None)
-                    except Exception:
+                    except Exception as u_exc:
+                        unit_applied = False
+                        unit_warning = f"SetValueUnitAndBasis({unit!r}) failed ({u_exc}); fell back to raw Value."
                         nd.Value = val
                 else:
                     nd.Value = val
@@ -552,7 +560,12 @@ class AspenRuntimeManager:
                     rb_u = nd.UnitString
                 except Exception:
                     pass
-                results.append({"path": p, "ok": True, "written": val, "readback": rb, "unit": rb_u})
+                entry: dict[str, Any] = {"path": p, "ok": True, "written": val, "readback": rb, "unit": rb_u}
+                if unit:
+                    entry["unit_applied"] = unit_applied
+                    if unit_warning:
+                        entry["unit_warning"] = unit_warning
+                results.append(entry)
             except Exception as exc:
                 results.append({"path": p, "ok": False, "written": val, "error": str(exc)})
         return {"count": len(results), "all_ok": all(r["ok"] for r in results), "results": results}
@@ -625,6 +638,38 @@ class AspenRuntimeManager:
         wd = threading.Thread(target=_watchdog, name="aspen-run-watchdog", daemon=True)
         wd.start()
 
+        def _handle_timeout(orig_exc: Exception | None = None) -> None:
+            # Try graceful Engine.Stop() / Close() before detaching COM handle so we minimize orphaned processes.
+            try:
+                stop_fn = getattr(getattr(app, "Engine", None), "Stop", None)
+                if callable(stop_fn):
+                    stop_fn()
+            except Exception:
+                pass
+            if self._com_factory is None and self.config.allow_global_kill:
+                kill_aspen_processes(wait_sec=1.0)
+            else:
+                try:
+                    if not getattr(getattr(app, "Engine", None), "IsRunning", False):
+                        app.Close()
+                except Exception:
+                    pass
+            surviving = list_running_aspen_gui_pids() if self._com_factory is None else []
+            self._orphaned_after_timeout = bool(surviving)
+            self._timeout_surviving_pids = surviving
+            self._app = None
+            self._owned_session = False
+            self._lock.release()
+            pid_note = (
+                f" Surviving AspenPlus.exe PIDs: {surviving} (set ASPEN_ALLOW_GLOBAL_KILL=1 or close manually)."
+                if surviving
+                else ""
+            )
+            msg = f"Aspen Run2() exceeded watchdog timeout ({timeout_sec}s).{pid_note}"
+            if orig_exc is not None:
+                raise TimeoutError(msg) from orig_exc
+            raise TimeoutError(msg)
+
         t0 = time.perf_counter()
         try:
             app.Run2()
@@ -638,17 +683,13 @@ class AspenRuntimeManager:
         except Exception as exc:
             done.set()
             if timed_out.is_set():
-                self._app = None
-                self._lock.release()
-                raise TimeoutError(f"Aspen Run2() exceeded watchdog timeout ({timeout_sec}s).") from exc
+                _handle_timeout(exc)
             raise
         finally:
             done.set()
 
         if timed_out.is_set():
-            self._app = None
-            self._lock.release()
-            raise TimeoutError(f"Aspen Run2() exceeded watchdog timeout ({timeout_sec}s).")
+            _handle_timeout()
 
         elapsed = round(time.perf_counter() - t0, 3)
         self._run_count += 1
@@ -665,7 +706,6 @@ class AspenRuntimeManager:
         tree = app.Tree
         per_error = _safe_node_value(tree, r"\Data\Results Summary\Run-Status\Output\PER_ERROR")
         uosstat2 = _safe_node_value(tree, r"\Data\Results Summary\Run-Status\Output\UOSSTAT2")
-        totstat = _safe_node_value(tree, r"\Data\Results Summary\Run-Status\Output\TOTSTAT")
 
         block_stats: dict[str, Any] = {}
         block_msgs: dict[str, str] = {}
@@ -687,7 +727,6 @@ class AspenRuntimeManager:
         health: dict[str, Any] = {
             "PER_ERROR": int(per_error) if per_error is not None else None,
             "UOSSTAT2": int(uosstat2) if uosstat2 is not None else None,
-            "TOTSTAT": int(totstat) if totstat is not None else None,
             "block_stats": block_stats,
             "block_messages": block_msgs,
         }

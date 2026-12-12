@@ -76,7 +76,7 @@ def schema(
     limit: int = typer.Option(30, "--limit", "-n"),
     as_json: bool = typer.Option(False, "--json", help="Emit JSON output"),
 ) -> None:
-    """Search the 9,832-variable Engine\\Dat schema dictionary."""
+    """Search Aspen Plus Input/Output variable definitions (built-in core baseline; full local XML index via `init-index`)."""
     res = AspenAuto().lookup_schema(block=block, query=query, limit=limit)
     if as_json:
         _emit_json(res)
@@ -98,7 +98,7 @@ def block(
     limit: int = typer.Option(20, "--limit", "-n"),
     as_json: bool = typer.Option(False, "--json", help="Emit JSON output"),
 ) -> None:
-    """Inspect 74 Aspen Plus block recipes, coverage status, and verified .inp snippets."""
+    """Inspect Aspen Plus unit block recipes (25 built-in core blocks; expandable via optional local KB)."""
     res = AspenAuto().get_block_recipe(block_type=block_type, status=status, query=query, limit=limit)
     if as_json:
         _emit_json(res)
@@ -116,7 +116,7 @@ def kop(
     limit: int = typer.Option(15, "--limit", "-n"),
     as_json: bool = typer.Option(False, "--json", help="Emit JSON output"),
 ) -> None:
-    """Query the 129-model KOP option-code semantic dictionary."""
+    """Query the KOP option-code semantic dictionary (3 built-in models; expandable via optional local KB)."""
     res = AspenAuto().lookup_kop(model=model, query=query, limit=limit)
     if as_json:
         _emit_json(res)
@@ -126,13 +126,13 @@ def kop(
 
 @app.command("help-search")
 def help_search(
-    query: str = typer.Argument(..., help="FTS5 search query over 9,740 V14 Help topics"),
+    query: str = typer.Argument(..., help="FTS5 search query over optional user-provided Help DB (ASPEN_HELP_DB)"),
     subsystem: Optional[str] = typer.Option(None, "--subsystem", "-s"),
-    examples: bool = typer.Option(False, "--examples", help="Search 127 example PDFs instead"),
+    examples: bool = typer.Option(False, "--examples", help="Search indexed example PDFs in optional local Help DB"),
     limit: int = typer.Option(10, "--limit", "-n"),
     as_json: bool = typer.Option(False, "--json", help="Emit JSON output"),
 ) -> None:
-    """Search local extracted Aspen Plus V14 official Help FTS5 corpus."""
+    """Search optional user-provided local Aspen Plus Help FTS5 corpus (requires ASPEN_HELP_DB or ASPEN_KB_ROOT)."""
     res = AspenAuto().search_help(query=query, subsystem=subsystem, limit=limit, examples_only=examples)
     if as_json:
         _emit_json(res)
@@ -213,7 +213,7 @@ def thermo_explain(
     opset: str = typer.Argument(..., help="OptionSet name, e.g. NRTL-HOC, ELECNRTL"),
     as_json: bool = typer.Option(False, "--json", help="Emit JSON output"),
 ) -> None:
-    """Inspect 4-layer architecture of any of the 161 Aspen Plus OptionSets."""
+    """Inspect 4-layer architecture of built-in Aspen Plus OptionSets (51 built-in; expandable via optional local KB)."""
     res = AspenAuto().explain_property_method(opset)
     if as_json:
         _emit_json(res)
@@ -283,9 +283,12 @@ def diag_radfrac(
     block: Optional[str] = typer.Option(None, "--block", "-b"),
     as_json: bool = typer.Option(True, "--json/--no-json"),
 ) -> None:
-    """Run RadFrac health diagnostics + stage telemetry (45 + 47) on a .rep file."""
+    """Run RadFrac health diagnostics + stage profile analysis on a .rep file."""
     res = AspenAuto().diagnose_radfrac(rep_file, block=block)
-    _emit_json(res)
+    if as_json:
+        _emit_json(res)
+    else:
+        console.print_json(json.dumps(res, ensure_ascii=False))
 
 
 @app.command("diag-vlle")
@@ -293,7 +296,7 @@ def diag_vlle(
     rep_file: Path = typer.Argument(..., help="Path to 3-phase VLLE .rep file"),
     block: Optional[str] = typer.Option(None, "--block", "-b"),
 ) -> None:
-    """Run 3-phase VLLE & decanter diagnostics (48) on a .rep file."""
+    """Run 3-phase VLLE & decanter diagnostics on a .rep file."""
     _emit_json(AspenAuto().diagnose_vlle(rep_file, block=block))
 
 
@@ -301,9 +304,23 @@ def diag_vlle(
 def diag_hydraulics(
     rep_file: Path = typer.Argument(..., help="Path to tray hydraulics .rep file"),
     block: Optional[str] = typer.Option(None, "--block", "-b"),
+    diameter_m: Optional[float] = typer.Option(None, "--diameter-m", help="Optional column diameter override (m)"),
+    tray_spacing_m: Optional[float] = typer.Option(None, "--tray-spacing-m", help="Optional tray spacing override (m)"),
+    as_json: bool = typer.Option(True, "--json/--no-json"),
 ) -> None:
-    """Run Bennett-83 tray hydraulics & 5-boundary safe load diagram diagnostics (49)."""
-    _emit_json(AspenAuto().diagnose_hydraulics(rep_file, block=block))
+    """Run Bennett-83 / Fair-61 tray hydraulics & operating envelope diagnostics."""
+    res = AspenAuto().diagnose_hydraulics(
+        rep_file,
+        block=block,
+        diameter_m=diameter_m,
+        tray_spacing_m=tray_spacing_m,
+    )
+    if as_json:
+        _emit_json(res)
+    elif res.get("ascii_diagram"):
+        console.print(res["ascii_diagram"])
+    else:
+        console.print_json(json.dumps(res, ensure_ascii=False))
 
 
 @app.command("diag-ratesep")
@@ -311,47 +328,34 @@ def diag_ratesep(
     rep_file: Path = typer.Argument(..., help="Path to RateSep .rep file"),
     block: Optional[str] = typer.Option(None, "--block", "-b"),
 ) -> None:
-    """Run RateSep non-equilibrium mass-transfer diagnostics (60)."""
+    """Run RateSep non-equilibrium mass-transfer diagnostics (Onda-68 / Chilton-Colburn)."""
     _emit_json(AspenAuto().diagnose_ratesep(rep_file, block=block))
 
 
-@app.command("run-model")
-def run_model(
-    file: Path = typer.Argument(..., help="Path to .inp or .bkp model file"),
-    auto_patch: bool = typer.Option(True, "--auto-patch/--no-auto-patch", help="Auto-inject SI BIP/PPVAL patch on CRITICAL"),
-    export_rep: Optional[Path] = typer.Option(None, "--export-rep", help="Export .rep to this path (supports Chinese/spaces)"),
-    export_bkp: Optional[Path] = typer.Option(None, "--export-bkp", help="Save solved .bkp to this path"),
-    visible: bool = typer.Option(True, "--visible/--headless"),
-    as_json: bool = typer.Option(False, "--json", help="Emit JSON output"),
+@app.command("diag-column")
+def diag_column_cmd(
+    rep_file: Path = typer.Argument(..., help="Path to Aspen .rep file"),
+    kind: str = typer.Option("radfrac", "--kind", "-k", help="radfrac | vlle | hydraulics | ratesep"),
+    block: Optional[str] = typer.Option(None, "--block", "-b"),
+    as_json: bool = typer.Option(True, "--json/--no-json"),
 ) -> None:
-    """One-shot managed run: Step 5.5 preflight -> STA COM open -> Run2 -> Mass/Atom balance verify -> export."""
-    eng = AspenAuto()
-    try:
-        opened = eng.open_session(file, preflight_gate=True, auto_patch_inp=auto_patch, visible=visible)
-        if not opened.get("opened"):
-            if as_json:
-                _emit_json(opened)
-            else:
-                console.print(f"[bold red]BLOCKED:[/bold red] {opened.get('reason')}")
-            raise typer.Exit(code=2)
-        run_res = eng.run_session()
-        bal = eng.verify_session_balances()
-        exports: dict[str, Any] = {}
-        if export_rep:
-            exports["rep"] = eng.export_session("rep", export_rep)
-        if export_bkp:
-            exports["bkp"] = eng.export_session("bkp", export_bkp)
-        payload = {"open": opened, "run": run_res, "balances": bal, "exports": exports}
-        if as_json:
-            _emit_json(payload)
-        else:
-            h = run_res["health"]
-            console.print(
-                f"[bold green]Run {h['classification']}[/bold green] in {run_res['elapsed_sec']}s "
-                f"| PER_ERROR={h['PER_ERROR']} UOSSTAT2={h['UOSSTAT2']} | Balance={bal['status']}"
-            )
-    finally:
-        eng.close_session()
+    """Run specialized column diagnostics (radfrac / vlle / hydraulics / ratesep) on a .rep file."""
+    aspen = AspenAuto()
+    k = kind.lower().strip()
+    if k == "radfrac":
+        res = aspen.diagnose_radfrac(rep_file, block=block)
+    elif k == "vlle":
+        res = aspen.diagnose_vlle(rep_file, block=block)
+    elif k == "hydraulics":
+        res = aspen.diagnose_hydraulics(rep_file, block=block)
+    elif k == "ratesep":
+        res = aspen.diagnose_ratesep(rep_file, block=block)
+    else:
+        raise typer.BadParameter(f"Unknown kind: {kind}")
+    if as_json:
+        _emit_json(res)
+    else:
+        console.print_json(json.dumps(res, ensure_ascii=False))
 
 
 @app.command("compile-ir")
@@ -402,6 +406,7 @@ def build_and_run_cmd(
     deliver_dir: Optional[Path] = typer.Option(None, "--deliver-dir", "-d", help="Write full Step 9 delivery bundle here"),
     model_name: str = typer.Option("aspen_model", "--name"),
     visible: bool = typer.Option(True, "--visible/--headless"),
+    no_preflight: bool = typer.Option(False, "--no-preflight", help="Override blocking Step 5.5 preflight CRITICAL errors"),
     as_json: bool = typer.Option(False, "--json"),
 ) -> None:
     """End-to-end closed-loop CLI: IR -> Preflight/BIP patch -> COM Run -> Repair loop -> Balances -> Step 9 Delivery."""
@@ -412,6 +417,7 @@ def build_and_run_cmd(
         model_name=model_name,
         visible=visible,
         close_after=True,
+        enforce_preflight=not no_preflight,
     )
     if as_json:
         _emit_json(res)
@@ -440,167 +446,11 @@ def init_index(
         )
 
 
-
-@app.command("diagnose-rep")
-def diagnose_rep_cmd(
-    rep_file: Path = typer.Argument(..., help="Path to Aspen .rep file"),
-    as_json: bool = typer.Option(False, "--json", help="Emit JSON output"),
-) -> None:
-    """Parse an Aspen .rep file into structured 4-layer errors, warnings, and repair actions."""
-    res = AspenAuto().diagnose_rep(rep_file)
-    if as_json:
-        _emit_json(res)
-        return
-    console.print(
-        f"[bold]REP Status: {res['status']}[/bold] | severe={res['severe_error_count']} "
-        f"errors={res['error_count']} warnings={res['warning_count']}"
-    )
-    for rec in res["repair_recommendations"]:
-        console.print(f"  - [{rec['layer']}] {rec['code']}: {rec['action']}")
-
-
-@app.command("diag-column")
-def diag_column_cmd(
-    rep_file: Path = typer.Argument(..., help="Path to Aspen .rep file"),
-    kind: str = typer.Option("radfrac", "--kind", "-k", help="radfrac | vlle | hydraulics | ratesep"),
-    block: Optional[str] = typer.Option(None, "--block", "-b"),
-    as_json: bool = typer.Option(True, "--json/--no-json"),
-) -> None:
-    """Run specialized column diagnostics (radfrac / vlle / hydraulics / ratesep) on a .rep file."""
-    aspen = AspenAuto()
-    k = kind.lower().strip()
-    if k == "radfrac":
-        res = aspen.diagnose_radfrac(rep_file, block=block)
-    elif k == "vlle":
-        res = aspen.diagnose_vlle(rep_file, block=block)
-    elif k == "hydraulics":
-        res = aspen.diagnose_hydraulics(rep_file, block=block)
-    elif k == "ratesep":
-        res = aspen.diagnose_ratesep(rep_file, block=block)
-    else:
-        raise typer.BadParameter(f"Unknown kind: {kind}")
-    if as_json:
-        _emit_json(res)
-    else:
-        console.print_json(json.dumps(res, ensure_ascii=False))
-
-
-@app.command("run-model")
-def run_model_cmd(
-    model_file: Path = typer.Argument(..., help="Path to .inp or .bkp model file"),
-    export_rep: Optional[Path] = typer.Option(None, "--export-rep", help="Optional .rep destination"),
-    save_bkp: Optional[Path] = typer.Option(None, "--save-bkp", help="Optional .bkp destination"),
-    no_preflight: bool = typer.Option(False, "--no-preflight", help="Skip Step 5.5 preflight gate"),
-    visible: bool = typer.Option(True, "--visible/--headless"),
-    as_json: bool = typer.Option(False, "--json", help="Emit JSON output"),
-) -> None:
-    """One-shot disciplined Live COM run: Preflight -> Open -> Run2 -> Balance Verify -> Export."""
-    aspen = AspenAuto()
-    try:
-        opened = aspen.open_session(
-            model_file,
-            visible=visible,
-            enforce_preflight=not no_preflight,
-            auto_apply_patch=True,
-        )
-        run_res = aspen.run_session()
-        streams = aspen.extract_streams(include_components=True)
-        blocks = aspen.extract_blocks()
-        balances = aspen.verify_session_balances()
-        exports: dict[str, Any] = {}
-        if export_rep is not None:
-            exports["rep"] = aspen.export_session(export_rep, kind="rep")
-        if save_bkp is not None:
-            exports["bkp"] = aspen.export_session(save_bkp, kind="bkp")
-        payload = {
-            "open": opened,
-            "run": run_res,
-            "balances": balances,
-            "stream_count": streams["count"],
-            "block_count": blocks["count"],
-            "exports": exports,
-        }
-        if as_json:
-            _emit_json(payload)
-        else:
-            console.print(
-                f"[bold green]Run {run_res['health']['classification']}[/bold green] "
-                f"in {run_res['elapsed_sec']}s | PER_ERROR={run_res['health']['PER_ERROR']} "
-                f"| Balances={balances['overall_status']}"
-            )
-    finally:
-        aspen.close_session()
-
-
-
-@app.command("diagnose-rep")
-def diagnose_rep(
-    rep_file: Path = typer.Argument(..., help="Path to Aspen Plus .rep report file"),
-    as_json: bool = typer.Option(False, "--json", help="Emit JSON output"),
-) -> None:
-    """Parse an Aspen Plus .rep report into structured errors, warnings, and 4-layer repair recipes."""
-    res = AspenAuto().diagnose_rep(rep_file)
-    if as_json:
-        _emit_json(res)
-        return
-    console.print(
-        f"[bold]{res['status']}[/bold] | severe={res['severe_error_count']} errors={res['error_count']} warnings={res['warning_count']}"
-    )
-    for err in (res["severe_errors"] + res["errors"])[:10]:
-        console.print(f"  [red]ERROR:[/red] {err}")
-    for rec in res["repair_recommendations"]:
-        console.print(f"  [cyan]{rec['code']}[/cyan] ({rec['layer']}): {rec['action']}")
-
-
-@app.command("diag-radfrac")
-def diag_radfrac(
-    rep_file: Path = typer.Argument(..., help="Path to RadFrac .rep file"),
-    block: Optional[str] = typer.Option(None, "--block", "-b"),
-    as_json: bool = typer.Option(False, "--json"),
-) -> None:
-    """Run RadFrac health diagnostics + telemetry on a .rep report."""
-    res = AspenAuto().diagnose_radfrac(rep_file, block=block)
-    if as_json:
-        _emit_json(res)
-        return
-    console.print_json(json.dumps(res["health"], ensure_ascii=False))
-
-
-@app.command("diag-hydraulics")
-def diag_hydraulics(
-    rep_file: Path = typer.Argument(..., help="Path to tray-rating .rep file"),
-    block: Optional[str] = typer.Option(None, "--block", "-b"),
-    as_json: bool = typer.Option(False, "--json"),
-) -> None:
-    """Run Bennett-83 tray hydraulics & operating envelope diagnostics."""
-    res = AspenAuto().diagnose_hydraulics(rep_file, block=block)
-    if as_json:
-        _emit_json(res)
-        return
-    if res.get("ascii_diagram"):
-        console.print(res["ascii_diagram"])
-    else:
-        console.print_json(json.dumps(res, ensure_ascii=False))
-
-
-@app.command("diag-ratesep")
-def diag_ratesep(
-    rep_file: Path = typer.Argument(..., help="Path to RateSep .rep file"),
-    block: Optional[str] = typer.Option(None, "--block", "-b"),
-    as_json: bool = typer.Option(False, "--json"),
-) -> None:
-    """Run RateSep non-equilibrium mass-transfer diagnostics."""
-    res = AspenAuto().diagnose_ratesep(rep_file, block=block)
-    if as_json:
-        _emit_json(res)
-        return
-    console.print_json(json.dumps(res, ensure_ascii=False))
-
-
 @app.command("run-model")
 def run_model(
     model_file: Path = typer.Argument(..., help="Path to .inp or .bkp model file"),
     auto_patch: bool = typer.Option(True, "--auto-patch/--no-auto-patch", help="Auto-apply Step 5.5 SI BIP patch on .inp"),
+    no_preflight: bool = typer.Option(False, "--no-preflight", help="Skip blocking Step 5.5 preflight gate"),
     visible: bool = typer.Option(True, "--visible/--headless"),
     export_rep: Optional[Path] = typer.Option(None, "--export-rep", help="Export .rep to this path"),
     save_bkp: Optional[Path] = typer.Option(None, "--save-bkp", help="Save solved .bkp to this path"),
@@ -612,15 +462,9 @@ def run_model(
         opened = eng.open_session(
             model_file,
             visible=visible,
-            run_preflight=True,
-            auto_patch_preflight=auto_patch,
+            enforce_preflight=not no_preflight,
+            auto_preflight_patch=auto_patch,
         )
-        if not opened.get("opened"):
-            if as_json:
-                _emit_json(opened)
-            else:
-                console.print(f"[red]Blocked:[/red] {opened.get('message')}")
-            raise typer.Exit(code=2)
         run_res = eng.run_session()
         balances = eng.verify_session_balances()
         exports: dict[str, Any] = {}
@@ -635,8 +479,12 @@ def run_model(
             h = run_res["health"]
             console.print(
                 f"[bold green]{h['classification']}[/bold green] | PER_ERROR={h['PER_ERROR']} "
-                f"| UOSSTAT2={h['UOSSTAT2']} | elapsed={run_res['elapsed_sec']}s | balance={balances['verdict']}"
+                f"| UOSSTAT2={h['UOSSTAT2']} | elapsed={run_res['elapsed_sec']}s | balance={balances['status']}"
             )
     finally:
         eng.close_session()
+
+
+if __name__ == "__main__":
+    app()
 

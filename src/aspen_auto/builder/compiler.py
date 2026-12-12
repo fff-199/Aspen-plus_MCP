@@ -458,9 +458,17 @@ def _emit_reaction_set(rset: ReactionSetSpec) -> tuple[list[str], list[dict[str,
         if rxn.pre_exp is not None:
             rc_parts.append(f"PRE-EXP={_fmt_num(rxn.pre_exp)}")
         if rxn.act_energy is not None:
-            rc_parts.append(f"ACT-ENERGY={_fmt_num(rxn.act_energy)}")
+            if rxn.act_energy_unit:
+                ea_u = rxn.act_energy_unit.strip().strip("<>").strip()
+                rc_parts.append(f"ACT-ENERGY={_fmt_num(rxn.act_energy)} <{ea_u}>")
+            else:
+                rc_parts.append(f"ACT-ENERGY={_fmt_num(rxn.act_energy)}")
         if rxn.t_ref is not None:
-            rc_parts.append(f"T-REF={_fmt_num(rxn.t_ref)}")
+            if rxn.t_ref_unit:
+                t_u = rxn.t_ref_unit.strip().strip("<>").strip()
+                rc_parts.append(f"T-REF={_fmt_num(rxn.t_ref)} <{t_u}>")
+            else:
+                rc_parts.append(f"T-REF={_fmt_num(rxn.t_ref)}")
         if rc_parts:
             lines.append(f"    RATE-CON {rxn.rxn_no} " + " ".join(rc_parts))
         stoich_str = " / ".join(f"{c.upper()} {_fmt_num(v)}" for c, v in rxn.stoich.items())

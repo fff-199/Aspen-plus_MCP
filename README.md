@@ -1,8 +1,8 @@
 # aspen-auto (Aspen Plus Multi-Core Agent Automation Platform)
 
-[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/)
-[![CI](https://github.com/OWNER/aspen-plus-mcp/actions/workflows/ci.yml/badge.svg)](.github/workflows/ci.yml)
+[![CI](https://github.com/fff-199/Aspen-plus_MCP/actions/workflows/ci.yml/badge.svg)](https://github.com/fff-199/Aspen-plus_MCP/actions/workflows/ci.yml)
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
@@ -21,7 +21,7 @@ Driving Aspen Plus reliably from AI agents fails for predictable engineering rea
 
 1. **MCP Server (`aspen-mcp`)**: **43 high-cohesion tools**, **4 knowledge resources (`aspen://knowledge/...`)**, and **3 chemical engineering prompts** over `stdio`, `streamable-http`, or `sse`.
 2. **Python SDK (`from aspen_auto import AspenAuto`)**: High-bandwidth typed Python API for code-writing agents, Jupyter notebooks, and SciPy/DE/Bayesian optimization loops.
-3. **Rich CLI (`aspen-cli`)**: Dual human-table / `--json` output with strict `0/1/2` preflight exit codes for terminal agents and CI pipelines.
+3. **Rich CLI (`aspen-cli`)**: **21 commands** with dual human-table / `--json` output and strict `0/1/2` preflight exit codes for terminal agents and CI pipelines.
 4. **Agent Knowledge Kit (`agent_kit/`)**: Concise mental model, 10 iron rules, 12 confirmed dead ends, and multi-core routing guide.
 5. **Streamable-HTTP / Health Gateway**: `GET /health` & `GET /session/status` with optional Bearer token auth (`ASPEN_MCP_API_KEY`) so multiple orchestrators safely share one serialized COM lock.
 
@@ -30,9 +30,9 @@ Driving Aspen Plus reliably from AI agents fails for predictable engineering rea
 ## Key Capabilities
 
 - **Zero-Dependency Standalone Core (Windows / Linux / macOS)**:
-  - Runs offline preflight, Flowsheet IR compilation, property method selection, `.rep` diagnostics, conservation checks, and full Mock COM tests even without Aspen Plus installed.
+  - Runs offline preflight (36 rules across 5 domains), Flowsheet IR compilation (25 core blocks), built-in catalog lookup (181 public species, 51 OptionSets, 3 KOP models, 31 core schema variables), `.rep` diagnostics, conservation checks, and full Mock COM tests even without Aspen Plus installed.
   - Auto-discovers local Aspen Plus **V11 / V12 / V12.1 / V14 / V14.5** on Windows via Registry (`Apwn.Document` CLSID) and dynamically maps default databanks (`APV110 PURE37` .. `APV145 PURE40`).
-  - `aspen-cli init-index`: Scans *your own* locally licensed `Engine\Dat\*.xml` files to build a local variable dictionary cache (`~/.aspen_auto_cache/schema_dictionary.json`).
+  - `aspen-cli init-index`: Scans *your own* locally licensed `Engine\Dat\*.xml` files to expand the local variable dictionary cache (`~/.aspen_auto_cache/schema_dictionary.json`). Optional external KB/Help corpora can also be attached via `ASPEN_KB_ROOT` / `ASPEN_HELP_DB` (none are bundled in Git).
 - **Declarative Flowsheet IR Compiler & Verbatim Template Surgeon**:
   - Strict Pydantic v2 schema covering **25 core blocks** + **6 analysis objects** (`SENSITIVITY` incl. multi-VARY Cartesian grid, `DESIGN-SPEC`, `OPTIMIZATION`, `CALCULATOR` with auto column-7 Fortran, `CONVERGENCE/TEAR`, `PROP-TABLE`) + automatic `com_patch_plan` + pre-emit reaction element-balance validation.
   - Verbatim LHHW/reaction pruner preserves untouched lines byte-for-byte.
@@ -111,4 +111,4 @@ See [`examples/mcp_config.example.json`](examples/mcp_config.example.json):
 
 ## License
 
-Licensed under the [Apache License 2.0](LICENSE).
+Licensed under the [MIT License](LICENSE).

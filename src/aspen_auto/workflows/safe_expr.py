@@ -6,6 +6,22 @@ import math
 import operator
 from typing import Any, Callable
 
+_MAX_EXPR_LEN = 512
+_MAX_AST_NODES = 64
+_MAX_EXPONENT = 100.0
+
+
+def _safe_pow(base: float, exp: float) -> float:
+    if abs(exp) > _MAX_EXPONENT:
+        raise ValueError(f"Exponent {exp} exceeds safety limit (+/-{_MAX_EXPONENT}).")
+    if abs(base) > 1e6 and abs(exp) > 20.0:
+        raise ValueError("Power operands exceed safety limit (potential overflow).")
+    val = float(math.pow(base, exp))
+    if not math.isfinite(val):
+        raise ValueError("Power evaluation resulted in non-finite value.")
+    return val
+
+
 _BIN_OPS: dict[type[ast.operator], Callable[[float, float], float]] = {
     ast.Add: operator.add,
     ast.Sub: operator.sub,
@@ -13,7 +29,7 @@ _BIN_OPS: dict[type[ast.operator], Callable[[float, float], float]] = {
     ast.Div: operator.truediv,
     ast.FloorDiv: operator.floordiv,
     ast.Mod: operator.mod,
-    ast.Pow: operator.pow,
+    ast.Pow: _safe_pow,
 }
 
 _UNARY_OPS: dict[type[ast.unaryop], Callable[[float], float]] = {
@@ -25,7 +41,7 @@ _SAFE_FUNCS: dict[str, Callable[..., float]] = {
     "abs": abs,
     "min": min,
     "max": max,
-    "pow": pow,
+    "pow": _safe_pow,
     "round": round,
     "sqrt": math.sqrt,
     "log": math.log,
@@ -39,7 +55,12 @@ _SAFE_FUNCS: dict[str, Callable[..., float]] = {
 
 def safe_eval_math_expr(expr: str, variables: dict[str, Any]) -> float:
     """Safely evaluate an arithmetic objective expression using an explicit AST whitelist."""
-    tree = ast.parse(expr.strip(), mode="eval")
+    cleaned = expr.strip()
+    if len(cleaned) > _MAX_EXPR_LEN:
+        raise ValueError(f"Objective expression exceeds maximum length ({_MAX_EXPR_LEN} chars).")
+    tree = ast.parse(cleaned, mode="eval")
+    if sum(1 for _ in ast.walk(tree)) > _MAX_AST_NODES:
+        raise ValueError(f"Objective expression exceeds maximum AST complexity ({_MAX_AST_NODES} nodes).")
 
     def _eval(node: ast.AST) -> Any:
         if isinstance(node, ast.Expression):

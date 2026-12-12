@@ -552,10 +552,23 @@ class AspenAuto:
             runtime=self.runtime if rep_path is None else None,
         )
 
-    def diagnose_hydraulics(self, rep_path: str | Path | None = None, *, block: str | None = None) -> dict[str, Any]:
+    def diagnose_hydraulics(
+        self,
+        rep_path: str | Path | None = None,
+        *,
+        block: str | None = None,
+        diameter_m: float | None = None,
+        tray_spacing_m: float | None = None,
+        op_qv_m3_s: float | None = None,
+        op_ql_m3_s: float | None = None,
+    ) -> dict[str, Any]:
         return self.distillation.diagnose_hydraulics(
             rep_path,
             block=block,
+            diameter_m=diameter_m,
+            tray_spacing_m=tray_spacing_m,
+            op_qv_m3_s=op_qv_m3_s,
+            op_ql_m3_s=op_ql_m3_s,
             runtime=self.runtime if rep_path is None else None,
         )
 
@@ -577,6 +590,7 @@ class AspenAuto:
         visible: bool = True,
         pre_kill_wait: float = 8.0,
         close_after: bool = True,
+        enforce_preflight: bool = True,
         assumptions: list[str] | None = None,
     ) -> dict[str, Any]:
         return build_and_run_flowsheet(
@@ -588,6 +602,7 @@ class AspenAuto:
             visible=visible,
             pre_kill_wait=pre_kill_wait,
             close_after=close_after,
+            enforce_preflight=enforce_preflight,
             assumptions=assumptions,
         )
 

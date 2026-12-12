@@ -1,7 +1,8 @@
 # aspen-auto — Aspen Plus 多核 Agent 自动化平台
 
-[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/)
+[![CI](https://github.com/fff-199/Aspen-plus_MCP/actions/workflows/ci.yml/badge.svg)](https://github.com/fff-199/Aspen-plus_MCP/actions/workflows/ci.yml)
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
@@ -15,13 +16,13 @@
 
 1. **MCP Server (`aspen-mcp`)**：**43 个高内聚工具** + **4 个知识 Resources（`aspen://knowledge/...`）** + **3 个化工 Prompts**，原生支持 `stdio`、`streamable-http` 与 `sse`。
 2. **Python SDK (`from aspen_auto import AspenAuto`)**：供写代码 Agent、Jupyter Notebook、SciPy 差分进化/贝叶斯闭环优化直接调用。
-3. **Rich CLI (`aspen-cli`)**：19 个命令，支持人类表格与 `--json` 双输出以及 `0/1/2` 门禁退出码。
+3. **Rich CLI (`aspen-cli`)**：**21 个命令**，支持人类表格与 `--json` 双输出以及 `0/1/2` 门禁退出码。
 4. **Agent 认知包 (`agent_kit/`)**：提炼五层架构、树世界观、四层物性、四层错误哲学、10 条铁律与 12 条死路拦截清单。
 5. **Streamable-HTTP / Health 网关**：提供 `GET /health` 与 `GET /session/status`，支持 `ASPEN_MCP_API_KEY` Bearer 鉴权，让多 Agent 编排器安全共享唯一 COM 锁。
 
 ## 关键工程能力
 
-- **零外部依赖独立运行 & 多版本自动探测（V11–V14.5）**：通过 Windows 注册表自动探测本机 Aspen 安装路径与版本，动态匹配默认物性库（`APV110 PURE37` ~ `APV145 PURE40`）；运行 `aspen-cli init-index` 可在您自己有授权的机器上本地索引 `Engine\Dat\*.xml` 变量字典。
+- **零外部依赖独立运行 & 多版本自动探测（V11–V14.5）**：内置 Clean-Room 基线目录（181 种公开物种、51 个物性方法集、25 种主力单元块、3 个 KOP 字典、36 条 5 域预检规则）；通过 Windows 注册表自动探测本机 Aspen 安装路径与版本，动态匹配默认物性库（`APV110 PURE37` ~ `APV145 PURE40`）；运行 `aspen-cli init-index` 可在您自己有授权的机器上本地索引 `Engine\Dat\*.xml` 变量字典，也可通过 `ASPEN_KB_ROOT` / `ASPEN_HELP_DB` 按需挂载用户自有本地知识库/帮助库。
 - **声明式 Flowsheet IR 编译器 + Verbatim 模板裁剪器**：覆盖 **25 种主力单元块** + **6 类分析对象**（支持多 `VARY` 笛卡尔灵敏度网格、自动第 7 列 Fortran 对齐、反应原子守恒预审、自动 `com_patch_plan`）。
 - **Step 5.5 五域前置防呆门禁**：联审 `syntax` + `prop` + `elec` + `reactor` + `solids`，提前拦截 `PER_ERROR=0` 但物理失真的第四层静默失效。
 - **安全非侵入式 STA 热 COM 运行时**：

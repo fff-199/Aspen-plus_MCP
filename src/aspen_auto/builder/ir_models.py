@@ -40,7 +40,7 @@ class ComponentSpec(BaseModel):
     @field_validator("id")
     @classmethod
     def _val_id(cls, v: str) -> str:
-        return _check_aspen_id(v, "Component", max_len=9)
+        return _check_aspen_id(v, "Component", max_len=8)
 
 
 class UserPropDataPatch(BaseModel):
@@ -131,7 +131,18 @@ class ReactionItem(BaseModel):
     substream: str = "MIXED"
     pre_exp: float | None = None
     act_energy: float | None = None
+    act_energy_unit: str | None = Field(
+        default=None,
+        description=(
+            "Explicit Aspen unit tag for act_energy (e.g. 'J/kmol', 'kJ/mol', 'kcal/mol', 'cal/mol'). "
+            "Strongly recommended under IN-UNITS MET (whose default is kcal/mol) to avoid Ea unit mismatch."
+        ),
+    )
     t_ref: float | None = None
+    t_ref_unit: str | None = Field(
+        default=None,
+        description="Optional explicit Aspen unit tag for t_ref (e.g. 'K', 'C').",
+    )
     exponents: dict[str, float] = Field(default_factory=dict)
     cbasis: str | None = None  # e.g. "MASSFRAC", "MOLARITY" -> auto COM patch!
     phase: str | None = None

@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68.0"]
+requires = ["setuptools>=77.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,10 +7,10 @@ name = "aspen-auto"
 version = "1.0.0"
 description = "Clean-Room Multi-Core Agent Automation Platform for Aspen Plus (MCP + Python SDK + Rich CLI + Knowledge Kit + HTTP Gateway)"
 readme = "README.md"
-license = {text = "Apache-2.0"}
+license = "MIT"
 requires-python = ">=3.11"
 dependencies = [
-    "mcp>=2.0",
+    "mcp>=2.0,<3",
     "pydantic>=2.0",
     "typer>=0.12",
     "rich>=13.0",
@@ -19,7 +19,7 @@ dependencies = [
 [project.optional-dependencies]
 com = ["pywin32"]
 full = ["scipy>=1.11", "openpyxl>=3.1"]
-dev = ["pytest>=8.0", "scipy>=1.11", "openpyxl>=3.1"]
+dev = ["pytest>=8.0", "ruff>=0.8", "scipy>=1.11", "openpyxl>=3.1"]
 
 [project.scripts]
 aspen-cli = "aspen_auto.cli:app"

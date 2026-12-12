@@ -32,6 +32,14 @@ class FakeNode:
         self._value = value
         self.UnitString = unit
         self._children: dict[str, FakeNode] = {}
+        self._attrs: dict[int, Any] = {}
+
+    def AttributeValue(self, attr_id: int) -> Any:
+        return self._attrs.get(attr_id)
+
+    def SetValueUnitAndBasis(self, value: Any, unit: str, _basis: Any = None) -> None:
+        self._value = value
+        self.UnitString = unit
 
     @property
     def Value(self) -> Any:
@@ -111,8 +119,9 @@ class FakeApwnDocument:
         t.set_path(r"\Data\Properties\Specifications\Input\GOPSETNAME", "NRTL")
         t.set_path(r"\Data\Setup\Sim-Options\Input\PARADIGM", "SM")
 
-        # Block C1 & ports
-        t.set_path(r"\Data\Blocks\C1", "RadFrac")
+        # Block C1 & ports (mirror real Aspen V14 COM: Value is "" and model type lives in AttributeValue(6))
+        c1_node = t.set_path(r"\Data\Blocks\C1", "")
+        c1_node._attrs[6] = "RadFrac"
         t.set_path(r"\Data\Blocks\C1\Input\BASIS_RR", 2.0)
         t.set_path(r"\Data\Blocks\C1\Input\MAXOL", 25)
         t.set_path(r"\Data\Blocks\C1\Input\ALGORITHM", "STANDARD")
@@ -129,7 +138,6 @@ class FakeApwnDocument:
         t.set_path(r"\Data\Model Analysis Tools\Sensitivity\S-RR", "")
         t.set_path(r"\Data\Results Summary\Run-Status\Output\PER_ERROR", 0)
         t.set_path(r"\Data\Results Summary\Run-Status\Output\UOSSTAT2", 8)
-        t.set_path(r"\Data\Results Summary\Run-Status\Output\TOTSTAT", 0)
         self._update_physics()
 
     def _update_physics(self) -> None:
@@ -201,14 +209,36 @@ class FakeApwnDocument:
         p = Path(dest_path)
         rr = float(self.Tree.FindNode(r"\Data\Blocks\C1\Input\BASIS_RR").Value or 2.0)
         if export_type == 2:
+            stage_lines = [
+                "*** PROFILES ***",
+                "STAGE   TEMPERATURE   PRESSURE     HEAT DUTY    LIQUID FLOW   VAPOR FLOW",
+                "           C            BAR         CAL/SEC       KMOL/HR      KMOL/HR",
+                "    1     81.500       1.01325     -296580.0       96.000       0.000",
+                "    2     84.000       1.01325                     96.000     144.000",
+                "    3     86.500       1.01325                     96.000     144.000",
+                "    4     89.000       1.01325                     96.000     144.000",
+                "    5     91.500       1.01325                     96.000     144.000",
+                "    6     94.000       1.01325                    196.000     144.000",
+                "ASPEN PLUS   VER: 40.0   12/12/2026   PAGE 5",
+                "BLOCK: C1  MODEL: RADFRAC",
+                "STAGE   TEMPERATURE   PRESSURE     HEAT DUTY    LIQUID FLOW   VAPOR FLOW",
+                "    7     96.500       1.01325                    196.000     144.000",
+                "    8     99.000       1.01325                    196.000     144.000",
+                "    9    101.500       1.01325                    196.000     144.000",
+                "   10    104.000       1.01325                    196.000     144.000",
+                "   11    106.500       1.01325                    196.000     144.000",
+                "   12    109.200       1.01325      206626.0       52.000     144.000",
+                "*** MASS AND ENERGY BALANCE ***",
+            ]
             p.write_text(
                 "BLOCK: C1  MODEL: RADFRAC\n"
                 "NUMBER OF STAGES 12\n"
                 f"MOLE REFLUX RATIO {rr}\n"
-                "DISTILLATE RATE 48.0\n"
-                "CONDENSER HEAT DUTY -296580.0\n"
-                "REBOILER HEAT DUTY 206626.0\n"
-                "SIMULATION CALCULATIONS COMPLETED NORMALLY\n",
+                "DISTILLATE RATE KMOL/HR 48.0\n"
+                "CONDENSER / TOP STAGE HEAT DUTY CAL/SEC -296580.0\n"
+                "REBOILER / BOTTOM STAGE HEAT DUTY CAL/SEC 206626.0\n"
+                + "\n".join(stage_lines)
+                + "\nSIMULATION CALCULATIONS COMPLETED NORMALLY\n",
                 encoding="utf-8",
             )
         else:

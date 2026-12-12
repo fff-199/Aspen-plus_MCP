@@ -262,37 +262,65 @@ def chilton_colburn_ht_coeff(*, k_g_m_s: float, rho_g: float, cp_g_j_kg_k: float
 # ======================================================================
 # 3. Full Clean-Room .rep Parsers (RadFrac, VLLE, Hydraulics, RateSep)
 # ======================================================================
+_OPT_UNIT_RE = r"(?:[:=]\s*|(?:[A-Z0-9/^*-]+(?:/[A-Z0-9^*-]+)?\s+))?"
+
+
 def _parse_radfrac_stage_profiles(text: str) -> list[dict[str, Any]]:
-    """Parse Aspen Plus .rep RadFrac stage profile table (Stage, Temp, Pres, L-Flow, V-Flow, Duty)."""
-    profiles: list[dict[str, Any]] = []
-    # Match numeric stage rows under *** PROFILES ***:  1   81.5   1.013   ...
+    """Parse Aspen Plus .rep RadFrac stage profile table across page breaks and blank duty cells."""
+    by_stage: dict[int, dict[str, Any]] = {}
     in_prof = False
     for ln in text.splitlines():
         st = ln.strip()
-        if re.search(r"\*{3}\s+PROFILES\s+\*{3}|STAGE\s+TEMPERATURE\s+PRESSURE", st, re.I):
+        if not st:
+            continue
+        if re.search(r"\*{3}\s+PROFILES\s+\*{3}", st, re.I):
             in_prof = True
             continue
-        if in_prof:
-            if st.startswith("****") or (profiles and re.match(r"^[A-Z]{4,}", st)):
-                if len(profiles) >= 2:
-                    break
-            m = re.match(
-                rf"^(\d+)\s+({_FLOAT_RE})\s+({_FLOAT_RE})\s+({_FLOAT_RE})\s+({_FLOAT_RE})",
-                st,
-            )
-            if m:
-                stg = int(m.group(1))
-                if 1 <= stg <= 500:
-                    profiles.append(
-                        {
-                            "stage": stg,
-                            "T": _parse_f(m.group(2)),
-                            "P": _parse_f(m.group(3)),
-                            "Q_or_L": _parse_f(m.group(4)),
-                            "L_or_V": _parse_f(m.group(5)),
-                        }
-                    )
-    return profiles
+        if re.search(r"^STAGE\s+TEMPERATURE\s+PRESSURE", st, re.I):
+            in_prof = True
+            continue
+        if not in_prof:
+            continue
+        # Ignore Aspen Plus page banners / repeated column headers inside a profile table
+        if re.match(
+            r"^(ASPEN\s+PLUS|PAGE\s+\d+|RUN\s+ID|BLOCK:|MODEL:|STAGE\s+|TEMP|C\s+BAR|K\s+PA|F\s+PSI|KMOL|LB|CAL|BTU|KW|GCAL|---)",
+            st,
+            re.I,
+        ):
+            continue
+        # Stop when a new major report section starts after we already collected stage rows
+        if by_stage and (
+            re.match(r"^\*{3}\s+(?!PROFILES\b)", st, re.I)
+            or re.match(r"^={5,}", st)
+            or re.match(r"^\*{4,}", st)
+        ):
+            break
+        # Match stage row: stage integer + T + P + 0..3 optional numeric columns (Q/L/V; blank duty cells allowed)
+        m = re.match(rf"^(\d+)\s+({_FLOAT_RE})\s+({_FLOAT_RE})(.*)$", st)
+        if m:
+            stg = int(m.group(1))
+            if not (1 <= stg <= 500):
+                continue
+            rest_nums = [_parse_f(x) for x in re.findall(_FLOAT_RE, m.group(4))]
+            # Avoid colliding with composition/K-value subtables once a stage was already recorded
+            if stg in by_stage:
+                continue
+            rec: dict[str, Any] = {
+                "stage": stg,
+                "T": _parse_f(m.group(2)),
+                "P": _parse_f(m.group(3)),
+            }
+            if len(rest_nums) >= 3:
+                rec["Q"] = rest_nums[0]
+                rec["L"] = rest_nums[1]
+                rec["V"] = rest_nums[2]
+            elif len(rest_nums) == 2:
+                rec["L"] = rest_nums[0]
+                rec["V"] = rest_nums[1]
+            elif len(rest_nums) == 1:
+                rec["Q_or_L"] = rest_nums[0]
+            by_stage[stg] = rec
+    return [by_stage[k] for k in sorted(by_stage)]
 
 
 def _standalone_radfrac_diag(rep_path: Path, block: str | None = None) -> dict[str, Any]:
@@ -300,14 +328,15 @@ def _standalone_radfrac_diag(rep_path: Path, block: str | None = None) -> dict[s
     blocks = sorted(set(re.findall(r"BLOCK:\s+([A-Z0-9_-]+)\s+MODEL:\s+RADFRAC", text, re.I)))
     target_blk = block or (blocks[0] if blocks else "UNKNOWN")
 
-    m_stg = re.search(r"NUMBER OF STAGES\s+(\d+)", text, re.I)
-    m_rr = re.search(r"(?:MOLE\s+)?REFLUX RATIO\s+(" + _FLOAT_RE + r")", text, re.I)
-    m_d = re.search(r"DISTILLATE(?:\s+TO\s+FEED|\s+RATE)\s+(" + _FLOAT_RE + r")", text, re.I)
-    m_qc = re.search(r"CONDENSER.*?HEAT DUTY\s+(" + _FLOAT_RE + r")", text, re.I)
-    m_qr = re.search(r"REBOILER.*?HEAT DUTY\s+(" + _FLOAT_RE + r")", text, re.I)
+    m_stg = re.search(r"NUMBER OF STAGES\s*[:=]?\s*(\d+)", text, re.I)
+    m_rr = re.search(rf"(?:MOLE\s+)?REFLUX RATIO\s+{_OPT_UNIT_RE}({_FLOAT_RE})", text, re.I)
+    m_d = re.search(rf"DISTILLATE(?:\s+TO\s+FEED|\s+RATE)\s+{_OPT_UNIT_RE}({_FLOAT_RE})", text, re.I)
+    m_qc = re.search(rf"CONDENSER[^\n]*?HEAT DUTY\s+{_OPT_UNIT_RE}({_FLOAT_RE})", text, re.I)
+    m_qr = re.search(rf"REBOILER[^\n]*?HEAT DUTY\s+{_OPT_UNIT_RE}({_FLOAT_RE})", text, re.I)
 
     profiles = _parse_radfrac_stage_profiles(text)
     nstages = int(m_stg.group(1)) if m_stg else (len(profiles) if profiles else None)
+    coverage_pct = round(100.0 * len(profiles) / nstages, 1) if (nstages and nstages > 0) else 0.0
 
     issues: list[str] = []
     recommendations: list[str] = []
@@ -346,6 +375,20 @@ def _standalone_radfrac_diag(rep_path: Path, block: str | None = None) -> dict[s
             issues.append(f"Temperature inversion detected at stage(s) {temp_inversions[:5]}.")
             score -= 10
 
+    # Never report full confidence / health_score=100 when .rep stage profile data are missing or incomplete
+    if not profiles:
+        data_completeness = "summary_only"
+        issues.append("No stage-by-stage profile rows found in .rep; profile-based checks (pinch/inversion) were skipped.")
+        score = min(score, 75)
+    elif nstages and len(profiles) < nstages:
+        data_completeness = "partial"
+        issues.append(
+            f"Only {len(profiles)}/{nstages} stages ({coverage_pct}%) parsed from .rep; health_score capped due to incomplete profile coverage."
+        )
+        score = min(score, 85)
+    else:
+        data_completeness = "complete"
+
     return {
         "source": "standalone_cleanroom_full",
         "rep_path": str(rep_path),
@@ -358,6 +401,8 @@ def _standalone_radfrac_diag(rep_path: Path, block: str | None = None) -> dict[s
             "condenser_duty": _parse_f(m_qc.group(1)) if m_qc else None,
             "reboiler_duty": _parse_f(m_qr.group(1)) if m_qr else None,
         },
+        "data_completeness": data_completeness,
+        "profile_coverage_pct": coverage_pct,
         "stage_profiles": profiles,
         "diagnostic": {
             "health_score": max(0, score),
@@ -381,40 +426,91 @@ def _standalone_vlle_diag(rep_path: Path, block: str | None = None) -> dict[str,
         "two_liquid_phase_detected": has_l2,
         "l2_active_stages_mentioned": sorted({int(x) for x in l2_mentions}),
         "stages": stages,
-        "engineering_notes": [
-            "Ensure NRTL or UNIQUAC with verified VLLE/LLE binary parameters (never WILSON).",
-            "For internal decanters, verify organic reflux vs aqueous water-draw split.",
-        ],
+        "status": "VLLE_DETECTED" if has_l2 else "NO_SECOND_LIQUID_PHASE_IN_REP",
+        "engineering_notes": (
+            [
+                "Verify NRTL or UNIQUAC binary parameters are fitted for LLE/VLLE (never WILSON).",
+                "For internal decanters, verify organic reflux vs aqueous water-draw split.",
+            ]
+            if has_l2
+            else [
+                "No second liquid phase / decanter / free-water section was detected in this .rep.",
+            ]
+        ),
     }
 
 
-def _standalone_hydraulics_diag(rep_path: Path, block: str | None = None) -> dict[str, Any]:
+def _standalone_hydraulics_diag(
+    rep_path: Path,
+    block: str | None = None,
+    *,
+    diameter_m: float | None = None,
+    tray_spacing_m: float | None = None,
+    op_qv_m3_s: float | None = None,
+    op_ql_m3_s: float | None = None,
+) -> dict[str, Any]:
     text = rep_path.read_text(encoding="latin-1", errors="ignore")
-    m_diam = re.search(r"(?:SECTION\s+)?DIAMETER\s+(" + _FLOAT_RE + r")", text, re.I)
-    m_ts = re.search(r"TRAY\s+SPACING\s+(" + _FLOAT_RE + r")", text, re.I)
-    m_flood = re.search(r"(?:MAXIMUM\s+)?(?:PERCENT\s+)?FLOOD(?:ING)?\s*[:=]?\s*(" + _FLOAT_RE + r")", text, re.I)
-    diam_m = _parse_f(m_diam.group(1)) if m_diam else 1.0
-    ts_m = _parse_f(m_ts.group(1)) if m_ts else 0.6096
+    m_diam = re.search(rf"(?:SECTION\s+)?DIAMETER\s+{_OPT_UNIT_RE}({_FLOAT_RE})", text, re.I)
+    m_ts = re.search(rf"TRAY\s+SPACING\s+{_OPT_UNIT_RE}({_FLOAT_RE})", text, re.I)
+    m_flood = re.search(rf"(?:MAXIMUM\s+)?(?:PERCENT\s+)?FLOOD(?:ING)?\s+{_OPT_UNIT_RE}({_FLOAT_RE})", text, re.I)
+
+    assumptions: list[str] = []
+    has_real_diam = diameter_m is not None or m_diam is not None
+    has_real_ts = tray_spacing_m is not None or m_ts is not None
     flood_pct = _parse_f(m_flood.group(1)) if m_flood else None
-    if diam_m > 20.0:  # likely mm or ft
-        diam_m = diam_m / 1000.0 if diam_m > 100.0 else diam_m * 0.3048
-    if ts_m > 5.0:
-        ts_m = ts_m / 1000.0 if ts_m > 50.0 else ts_m * 0.3048
+
+    if diameter_m is not None:
+        diam_m = float(diameter_m)
+    elif m_diam is not None:
+        diam_m = _parse_f(m_diam.group(1))
+        if diam_m > 20.0:  # likely mm or ft
+            diam_m = diam_m / 1000.0 if diam_m > 100.0 else diam_m * 0.3048
+    else:
+        diam_m = 1.0
+        assumptions.append("diameter_m not found in .rep; defaulted to 1.0 m for reference envelope only.")
+
+    if tray_spacing_m is not None:
+        ts_m = float(tray_spacing_m)
+    elif m_ts is not None:
+        ts_m = _parse_f(m_ts.group(1))
+        if ts_m > 5.0:
+            ts_m = ts_m / 1000.0 if ts_m > 50.0 else ts_m * 0.3048
+    else:
+        ts_m = 0.6096
+        assumptions.append("tray_spacing_m not found in .rep; defaulted to 0.6096 m (24 in) for reference envelope only.")
+
+    has_real_op = op_qv_m3_s is not None and op_ql_m3_s is not None
+    if not has_real_op:
+        assumptions.append(
+            "Actual vapor/liquid volumetric flows (op_qv_m3_s, op_ql_m3_s) not provided or absent from .rep; "
+            "operating_point is omitted rather than synthesized."
+        )
 
     env = compute_tray_operating_envelope(
         diameter_m=diam_m,
         tray_spacing_m=ts_m,
-        op_qv_m3_s=(0.45 * math.pi * (diam_m ** 2) / 4.0) * (flood_pct / 80.0 if flood_pct else 0.75),
-        op_ql_m3_s=0.004 * (diam_m ** 2),
+        op_qv_m3_s=op_qv_m3_s if has_real_op else None,
+        op_ql_m3_s=op_ql_m3_s if has_real_op else None,
     )
+
+    if not has_real_diam and flood_pct is None and not has_real_op:
+        data_completeness = "insufficient_data"
+        status = "INSUFFICIENT_DATA"
+    else:
+        data_completeness = "complete" if (has_real_diam and has_real_ts and (has_real_op or flood_pct is not None)) else "partial"
+        op_unsafe = env["operating_point"] is not None and not env["operating_point"]["in_safe_envelope"]
+        status = "WARN" if ((flood_pct is not None and flood_pct > 80.0) or op_unsafe) else "OK"
+
     return {
         "source": "standalone_cleanroom_bennett83_fair61",
         "rep_path": str(rep_path),
         "block": block or "AUTO",
+        "data_completeness": data_completeness,
+        "assumptions": assumptions,
         "reported_flood_pct": flood_pct,
         "hydraulics_envelope": env,
         "ascii_diagram": env["ascii_diagram"],
-        "status": "WARN" if (flood_pct is not None and flood_pct > 80.0) else "OK",
+        "status": status,
     }
 
 
@@ -512,10 +608,30 @@ class DistillationDiagnostics:
 
         return self._with_rep(rep_path, runtime, _run)
 
-    def diagnose_hydraulics(self, rep_path: str | Path | None = None, *, block: str | None = None, runtime: Any = None) -> dict[str, Any]:
+    def diagnose_hydraulics(
+        self,
+        rep_path: str | Path | None = None,
+        *,
+        block: str | None = None,
+        diameter_m: float | None = None,
+        tray_spacing_m: float | None = None,
+        op_qv_m3_s: float | None = None,
+        op_ql_m3_s: float | None = None,
+        runtime: Any = None,
+    ) -> dict[str, Any]:
         def _run(p: Path) -> dict[str, Any]:
-            ext = self._try_external_script("49_radfrac_hydraulics.py", ["--rep", str(p), "--json"] + (["--block", block] if block else []))
-            return ext if ext is not None else _standalone_hydraulics_diag(p, block=block)
+            if diameter_m is None and tray_spacing_m is None and op_qv_m3_s is None and op_ql_m3_s is None:
+                ext = self._try_external_script("49_radfrac_hydraulics.py", ["--rep", str(p), "--json"] + (["--block", block] if block else []))
+                if ext is not None:
+                    return ext
+            return _standalone_hydraulics_diag(
+                p,
+                block=block,
+                diameter_m=diameter_m,
+                tray_spacing_m=tray_spacing_m,
+                op_qv_m3_s=op_qv_m3_s,
+                op_ql_m3_s=op_ql_m3_s,
+            )
 
         return self._with_rep(rep_path, runtime, _run)
 

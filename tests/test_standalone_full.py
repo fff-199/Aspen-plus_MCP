@@ -1,9 +1,11 @@
-"""Comprehensive cross-platform standalone + Fake COM + Security + 42-tool MCP test suite (0 Aspen required)."""
+"""Comprehensive cross-platform standalone + Fake COM + Security + 43-tool MCP test suite (0 Aspen required)."""
 from __future__ import annotations
 
 import asyncio
 import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 
 import openpyxl
@@ -141,10 +143,12 @@ def test_fake_com_full_lifecycle_dossier_snapshot_rollback_sweep_and_delivery(tm
         wb = openpyxl.load_workbook(arts["excel"])
         assert set(wb.sheetnames) == {"Streams", "Blocks", "Balances"}
 
-        # 2. One-call panoramic Model Dossier
+        # 2. One-call panoramic Model Dossier (verifies AttributeValue(6) block type resolution)
         dossier = eng.model_dossier()
         assert dossier["property_method"] == "NRTL"
         assert dossier["component_count"] == 2
+        assert dossier["blocks"][0]["type"] == "RadFrac"
+        assert "TOTSTAT" not in dossier["run_health"]
         assert dossier["boundary_feeds"] == ["FEED"]
         assert sorted(dossier["boundary_products"]) == ["BOT", "TOP"]
         assert "S-RR" in dossier["analysis_tools"]["sensitivity"]
@@ -176,10 +180,33 @@ def test_fake_com_full_lifecycle_dossier_snapshot_rollback_sweep_and_delivery(tm
         # 5. Standalone RadFrac & Hydraulics diagnostics on exported .rep
         rf = eng.diagnose_radfrac(arts["rep"])
         assert rf["parsed_inputs"]["nstages"] == 12
+        assert rf["parsed_inputs"]["condenser_duty"] == -296580.0
+        assert rf["parsed_inputs"]["reboiler_duty"] == 206626.0
+        assert len(rf["stage_profiles"]) == 12
+        assert rf["data_completeness"] == "complete"
+        assert rf["diagnostic"]["health_score"] == 100
+
+        # Without tray geometry/flows in .rep, hydraulics must NOT fabricate an operating point
         hyd = eng.diagnose_hydraulics(arts["rep"])
+        assert hyd["status"] == "INSUFFICIENT_DATA"
+        assert hyd["data_completeness"] == "insufficient_data"
+        assert hyd["hydraulics_envelope"]["operating_point"] is None
+        assert len(hyd["assumptions"]) >= 2
         jet = hyd["hydraulics_envelope"]["limits"]["curves_data"]["jet_flood_qv_m3_s"]
         assert jet[0] > jet[-1]  # Monotonically decreasing Fair-61 curve
         assert "Legend: J=80% Jet Flood" in hyd["ascii_diagram"]
+
+        # With explicit real geometry + operating flows, hydraulics computes real operating_point
+        hyd_full = eng.diagnose_hydraulics(
+            arts["rep"],
+            diameter_m=1.2,
+            tray_spacing_m=0.6096,
+            op_qv_m3_s=0.6,
+            op_ql_m3_s=0.006,
+        )
+        assert hyd_full["status"] == "OK"
+        assert hyd_full["data_completeness"] == "complete"
+        assert hyd_full["hydraulics_envelope"]["operating_point"]["in_safe_envelope"] is True
 
         # 6. Legal Live COM DBNAME component verifier
         vcomp = eng.verify_components_live()
@@ -199,8 +226,8 @@ def test_full_cleanroom_parity_preflight_hydraulics_ratesep_handbook_and_thermo(
     )
     from aspen_auto.thermo.catalog import BUILTIN_METHOD_COUNT
 
-    assert PUBLIC_SPECIES_COUNT >= 145
-    assert BUILTIN_METHOD_COUNT >= 48
+    assert PUBLIC_SPECIES_COUNT == 181
+    assert BUILTIN_METHOD_COUNT == 51
 
     eng = _make_standalone_engine(tmp_path)
 
@@ -286,3 +313,157 @@ def test_mcp_43_tool_contract_and_cli_smoke() -> None:
     r = runner.invoke(cli_app, ["health", "--json"])
     assert r.exit_code == 0, r.output
     assert json.loads(r.output)["ready_offline"] is True
+
+
+def test_audit_regressions_units_cid_preflight_cli_and_safe_expr(tmp_path: Path) -> None:
+    from pydantic import ValidationError
+    from aspen_auto.builder.ir_models import ComponentSpec
+    from aspen_auto.mcp_server import aspen_flowsheet_ir_schema
+
+    eng = _make_standalone_engine(tmp_path)
+
+    # 1. P0-2: ReactionItem with explicit act_energy_unit emits inline <unit> tag and passes preflight under MET
+    rxn_ir = {
+        "meta": {"units": "MET"},
+        "components": [
+            {"id": "ETHANOL", "databank_name": "ETHANOL", "formula": "C2H6O"},
+            {"id": "HOAC", "databank_name": "ACETIC-ACID", "formula": "C2H4O2"},
+            {"id": "ETAC", "databank_name": "ETHYL-ACETATE", "formula": "C4H8O2"},
+            {"id": "H2O", "databank_name": "WATER", "formula": "H2O"},
+        ],
+        "property_method": {"option_set": "NRTL-HOC"},
+        "streams": [
+            {
+                "id": "FEED",
+                "temp_c": 80.0,
+                "pres_bar": 2.0,
+                "mole_flow": 100.0,
+                "mole_frac": {"ETHANOL": 0.5, "HOAC": 0.5},
+            }
+        ],
+        "blocks": [
+            {
+                "id": "R1",
+                "type": "RCSTR",
+                "inlets": ["FEED"],
+                "outlets": ["PROD"],
+                "params": {"temp_c": 80.0, "pres_bar": 2.0, "vol": 2.0},
+                "reactions": "R-1",
+            }
+        ],
+        "reactions": [
+            {
+                "id": "R-1",
+                "kind": "POWERLAW",
+                "reactions": [
+                    {
+                        "rxn_no": 1,
+                        "stoich": {"ETHANOL": -1, "HOAC": -1, "ETAC": 1, "H2O": 1},
+                        "pre_exp": 1.0e5,
+                        "act_energy": 5.0e7,
+                        "act_energy_unit": "J/kmol",
+                        "t_ref": 353.15,
+                        "t_ref_unit": "K",
+                    }
+                ],
+            }
+        ],
+    }
+    comp = eng.compile_flowsheet(rxn_ir, run_preflight=True)
+    assert "ACT-ENERGY=50000000 <J/kmol>" in comp["inp_text"]
+    assert "T-REF=353.15 <K>" in comp["inp_text"]
+    pf_codes = {f["code"] for f in comp["preflight"]["findings"]}
+    assert "REACTOR_EA_EXPONENTIAL_UNDERFLOW" not in pf_codes
+
+    # 2. P1-7: ComponentSpec enforces <=8-char CID limit consistently
+    with pytest.raises(ValidationError):
+        ComponentSpec(id="NINECHARS", databank_name="WATER")
+
+    # 3. P1-6: Incomplete .rep stage profile coverage caps health_score below 100
+    partial_rep = tmp_path / "partial.rep"
+    partial_rep.write_text(
+        "BLOCK: C1  MODEL: RADFRAC\n"
+        "NUMBER OF STAGES 12\n"
+        "*** PROFILES ***\n"
+        "STAGE   TEMPERATURE   PRESSURE     HEAT DUTY    LIQUID FLOW   VAPOR FLOW\n"
+        "    1     81.5         1.013       -200000.0     96.0          0.0\n"
+        "   12    109.2         1.013        190000.0     52.0        144.0\n",
+        encoding="utf-8",
+    )
+    rf_partial = eng.diagnose_radfrac(partial_rep)
+    assert rf_partial["data_completeness"] == "partial"
+    assert rf_partial["diagnostic"]["health_score"] < 100
+
+    # 4. P3-14: preflight_file on directory raises friendly ValueError (not PermissionError)
+    with pytest.raises(ValueError, match="directory"):
+        eng.preflight_file(tmp_path)
+
+    # 5. P3 DoS guard: safe_eval_math_expr rejects runaway exponentiation immediately
+    for dos_expr in ("9**9**9", "pow(10, 500)", "1+" * 200 + "1"):
+        with pytest.raises(ValueError):
+            safe_eval_math_expr(dos_expr, {})
+
+    # 6. P3-15: compact FlowsheetIR schema summary
+    compact_schema = aspen_flowsheet_ir_schema(compact=True)
+    assert "top_level_fields" in compact_schema
+    assert len(json.dumps(compact_schema)) < 1500
+
+    # 7. P1-8 & CLI hygiene: 21 unique CLI commands (no duplicates) + `python -m aspen_auto.cli` works
+    cmd_names = [c.name or c.callback.__name__ for c in cli_app.registered_commands]
+    assert len(cmd_names) == len(set(cmd_names)) == 21
+    proc = subprocess.run(
+        [sys.executable, "-m", "aspen_auto.cli", "health", "--json"],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert json.loads(proc.stdout)["ready_offline"] is True
+
+
+def test_mcp_stdio_jsonrpc_handshake_smoke() -> None:
+    """Spawn the real MCP server over stdio and verify JSON-RPC initialize + tools/list contract."""
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "aspen_auto.mcp_server", "--transport", "stdio"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+    )
+    assert proc.stdin is not None and proc.stdout is not None
+    try:
+        init_req = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2025-06-18",
+                "capabilities": {},
+                "clientInfo": {"name": "ci-smoke", "version": "1.0"},
+            },
+        }
+        proc.stdin.write(json.dumps(init_req) + "\n")
+        proc.stdin.flush()
+        init_line = proc.stdout.readline()
+        assert init_line, f"No response from stdio MCP server; stderr={proc.stderr.read() if proc.stderr else ''}"
+        init_resp = json.loads(init_line)
+        assert init_resp["result"]["serverInfo"]["name"] == "aspen-plus"
+
+        proc.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}) + "\n")
+        proc.stdin.write(json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}) + "\n")
+        proc.stdin.flush()
+        list_line = proc.stdout.readline()
+        list_resp = json.loads(list_line)
+        assert len(list_resp["result"]["tools"]) == 43
+    finally:
+        try:
+            proc.stdin.close()
+        except Exception:
+            pass
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except Exception:
+            proc.kill()
