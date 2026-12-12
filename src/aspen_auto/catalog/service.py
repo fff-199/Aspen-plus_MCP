@@ -11,6 +11,7 @@ from typing import Any
 from ..bridge import OptionalKBBridge
 from ..config import AspenAutoConfig, get_config
 from ..models import DeadEndHit, DeadEndReport
+from .handbook import PUBLIC_SPECIES_HANDBOOK, PUBLIC_SPECIES_COUNT
 from .indexer import build_local_schema_index
 
 # Built-in verified .inp recipes for the 25 core Aspen Plus unit operations
@@ -92,43 +93,8 @@ VERIFIED_BLOCK_SNIPPETS: dict[str, dict[str, Any]] = {
     "CFUGE": {"status": "VERIFIED", "snippet": "BLOCK CF1 CFUGE\n    PARAM TYPE=PUSHER\n; Cake porosity valid envelope: [0.24, 0.95]", "ports": "IN=SLURRY / OUT=CAKE FILTRATE"},
 }
 
-# Built-in curated common industrial species (public chemical handbooks / NIST literature values)
-# Used in standalone mode when no external component databank plugin is attached.
-BUILTIN_COMPONENTS: dict[str, dict[str, Any]] = {
-    "H2O": {"name": "WATER", "alias": "H2O", "casrn": "7732-18-5", "MW": 18.015, "TB": 373.15, "TC": 647.1, "PC": 22064000.0, "is_ion": False},
-    "WATER": {"name": "WATER", "alias": "H2O", "casrn": "7732-18-5", "MW": 18.015, "TB": 373.15, "TC": 647.1, "PC": 22064000.0, "is_ion": False},
-    "BENZENE": {"name": "BENZENE", "alias": "C6H6", "casrn": "71-43-2", "MW": 78.114, "TB": 353.24, "TC": 562.05, "PC": 4895000.0, "is_ion": False},
-    "TOLUENE": {"name": "TOLUENE", "alias": "C7H8", "casrn": "108-88-3", "MW": 92.141, "TB": 383.78, "TC": 591.75, "PC": 4108000.0, "is_ion": False},
-    "THF": {"name": "TETRAHYDROFURAN", "alias": "C4H8O", "casrn": "109-99-9", "MW": 72.106, "TB": 339.12, "TC": 540.15, "PC": 5190000.0, "is_ion": False},
-    "TETRAHYDROFURAN": {"name": "TETRAHYDROFURAN", "alias": "C4H8O", "casrn": "109-99-9", "MW": 72.106, "TB": 339.12, "TC": 540.15, "PC": 5190000.0, "is_ion": False},
-    "MEOH": {"name": "METHANOL", "alias": "CH4O", "casrn": "67-56-1", "MW": 32.042, "TB": 337.85, "TC": 512.64, "PC": 8097000.0, "is_ion": False},
-    "METHANOL": {"name": "METHANOL", "alias": "CH4O", "casrn": "67-56-1", "MW": 32.042, "TB": 337.85, "TC": 512.64, "PC": 8097000.0, "is_ion": False},
-    "ETOH": {"name": "ETHANOL", "alias": "C2H6O", "casrn": "64-17-5", "MW": 46.069, "TB": 351.44, "TC": 513.92, "PC": 6148000.0, "is_ion": False},
-    "ETHANOL": {"name": "ETHANOL", "alias": "C2H6O", "casrn": "64-17-5", "MW": 46.069, "TB": 351.44, "TC": 513.92, "PC": 6148000.0, "is_ion": False},
-    "ACETIC-ACID": {"name": "ACETIC-ACID", "alias": "C2H4O2", "casrn": "64-19-7", "MW": 60.052, "TB": 391.05, "TC": 591.95, "PC": 5786000.0, "is_ion": False, "associating_acid": True},
-    "FORMIC-ACID": {"name": "FORMIC-ACID", "alias": "CH2O2", "casrn": "64-18-6", "MW": 46.025, "TB": 373.95, "TC": 588.0, "PC": 5810000.0, "is_ion": False, "associating_acid": True},
-    "MEA": {"name": "MONOETHANOLAMINE", "alias": "C2H7NO", "casrn": "141-43-5", "MW": 61.084, "TB": 443.45, "TC": 678.2, "PC": 7120000.0, "is_ion": False, "amine": True},
-    "MDEA": {"name": "METHYLDIETHANOLAMINE", "alias": "C5H13NO2", "casrn": "105-59-9", "MW": 119.163, "TB": 520.15, "TC": 741.9, "PC": 4210000.0, "is_ion": False, "amine": True},
-    "CO2": {"name": "CARBON-DIOXIDE", "alias": "CO2", "casrn": "124-38-9", "MW": 44.010, "TB": 194.67, "TC": 304.21, "PC": 7383000.0, "is_ion": False, "acid_gas": True},
-    "H2S": {"name": "HYDROGEN-SULFIDE", "alias": "H2S", "casrn": "7783-06-4", "MW": 34.081, "TB": 212.84, "TC": 373.53, "PC": 8963000.0, "is_ion": False, "acid_gas": True},
-    "CH4": {"name": "METHANE", "alias": "CH4", "casrn": "74-82-8", "MW": 16.043, "TB": 111.66, "TC": 190.56, "PC": 4599000.0, "is_ion": False, "hydrocarbon": True},
-    "METHANE": {"name": "METHANE", "alias": "CH4", "casrn": "74-82-8", "MW": 16.043, "TB": 111.66, "TC": 190.56, "PC": 4599000.0, "is_ion": False, "hydrocarbon": True},
-    "C2H6": {"name": "ETHANE", "alias": "C2H6", "casrn": "74-84-0", "MW": 30.070, "TB": 184.55, "TC": 305.32, "PC": 4872000.0, "is_ion": False, "hydrocarbon": True},
-    "C3H8": {"name": "PROPANE", "alias": "C3H8", "casrn": "74-98-6", "MW": 44.097, "TB": 231.02, "TC": 369.83, "PC": 4248000.0, "is_ion": False, "hydrocarbon": True},
-    "H2": {"name": "HYDROGEN", "alias": "H2", "casrn": "1333-74-0", "MW": 2.016, "TB": 20.39, "TC": 33.19, "PC": 1313000.0, "is_ion": False},
-    "CO": {"name": "CARBON-MONOXIDE", "alias": "CO", "casrn": "630-08-0", "MW": 28.010, "TB": 81.66, "TC": 132.92, "PC": 3499000.0, "is_ion": False},
-    "N2": {"name": "NITROGEN", "alias": "N2", "casrn": "7727-37-9", "MW": 28.014, "TB": 77.35, "TC": 126.20, "PC": 3400000.0, "is_ion": False},
-    "O2": {"name": "OXYGEN", "alias": "O2", "casrn": "7782-44-7", "MW": 31.999, "TB": 90.19, "TC": 154.58, "PC": 5043000.0, "is_ion": False},
-    "NH3": {"name": "AMMONIA", "alias": "NH3", "casrn": "7664-41-7", "MW": 17.031, "TB": 239.82, "TC": 405.65, "PC": 11280000.0, "is_ion": False},
-    "NMP": {"name": "N-METHYL-2-PYRROLIDONE", "alias": "C5H9NO", "casrn": "872-50-4", "MW": 99.133, "TB": 475.15, "TC": 721.6, "PC": 4520000.0, "is_ion": False},
-    "NA+": {"name": "NA+", "alias": "NA+", "casrn": "17341-25-2", "MW": 22.990, "CHARGE": 1.0, "is_ion": True},
-    "CL-": {"name": "CL-", "alias": "CL-", "casrn": "16887-00-6", "MW": 35.453, "CHARGE": -1.0, "is_ion": True},
-    "SO4--": {"name": "SO4--", "alias": "SO4--", "casrn": "14808-79-8", "MW": 96.063, "CHARGE": -2.0, "is_ion": True},
-    "FE+3": {"name": "FE+3", "alias": "FE+3", "casrn": "20074-52-6", "MW": 55.845, "CHARGE": 3.0, "is_ion": True},
-    "NO3-": {"name": "NO3-", "alias": "NO3-", "casrn": "14797-55-8", "MW": 62.005, "CHARGE": -1.0, "is_ion": True},
-    "H3O+": {"name": "H3O+", "alias": "H3O+", "casrn": "13968-08-6", "MW": 19.023, "CHARGE": 1.0, "is_ion": True},
-    "OH-": {"name": "OH-", "alias": "OH-", "casrn": "14280-30-9", "MW": 17.007, "CHARGE": -1.0, "is_ion": True},
-}
+# Public handbook alias (150+ industrial chemicals & ions)
+BUILTIN_COMPONENTS = PUBLIC_SPECIES_HANDBOOK
 
 # Built-in fallback schema variables for offline/CI operation before `aspen-cli init-index` is run
 BUILTIN_CORE_SCHEMA: list[dict[str, Any]] = [
@@ -498,7 +464,7 @@ class CatalogService:
                     }
                 )
         return {
-            "source": "builtin_handbook",
+            "source": f"builtin_handbook_{PUBLIC_SPECIES_COUNT}_species",
             "count": len(records),
             "found_count": sum(1 for r in records if r["found"]),
             "components": records,

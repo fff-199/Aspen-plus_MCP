@@ -19,7 +19,7 @@ Driving Aspen Plus reliably from AI agents fails for predictable engineering rea
 
 `aspen-auto` solves all of these in **one Clean-Room engine exposed through five complementary agent surfaces**:
 
-1. **MCP Server (`aspen-mcp`)**: **42 high-cohesion tools**, **4 knowledge resources (`aspen://knowledge/...`)**, and **3 chemical engineering prompts** over `stdio`, `streamable-http`, or `sse`.
+1. **MCP Server (`aspen-mcp`)**: **43 high-cohesion tools**, **4 knowledge resources (`aspen://knowledge/...`)**, and **3 chemical engineering prompts** over `stdio`, `streamable-http`, or `sse`.
 2. **Python SDK (`from aspen_auto import AspenAuto`)**: High-bandwidth typed Python API for code-writing agents, Jupyter notebooks, and SciPy/DE/Bayesian optimization loops.
 3. **Rich CLI (`aspen-cli`)**: Dual human-table / `--json` output with strict `0/1/2` preflight exit codes for terminal agents and CI pipelines.
 4. **Agent Knowledge Kit (`agent_kit/`)**: Concise mental model, 10 iron rules, 12 confirmed dead ends, and multi-core routing guide.

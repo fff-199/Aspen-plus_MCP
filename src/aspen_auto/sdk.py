@@ -358,6 +358,20 @@ class AspenAuto:
     def model_dossier(self) -> dict[str, Any]:
         return extract_model_dossier(self.runtime)
 
+    def verify_components_live(self) -> dict[str, Any]:
+        """Legally verify component databank resolution (DBNAME/ANAME) directly against the open licensed Aspen Plus session."""
+        dossier = self.model_dossier()
+        comps = dossier.get("components", [])
+        unresolved = [c["id"] for c in comps if not c.get("databank_name")]
+        return {
+            "verified_against": "active_licensed_aspen_session",
+            "total": len(comps),
+            "resolved_count": len(comps) - len(unresolved),
+            "unresolved": unresolved,
+            "all_resolved": len(unresolved) == 0,
+            "components": comps,
+        }
+
     def snapshot_session(self, name: str, *, note: str = "") -> dict[str, Any]:
         return self.runtime.snapshot_session(name, note=note)
 

@@ -3,7 +3,15 @@ from pathlib import Path
 from typing import Any
 
 from .balances import parse_chemical_formula, verify_balances
-from .distillation import DistillationDiagnostics
+from .distillation import (
+    DistillationDiagnostics,
+    bennett_aeration_factor,
+    bennett_clear_liquid_height,
+    chilton_colburn_ht_coeff,
+    compute_tray_operating_envelope,
+    fair_csb_factor,
+    onda_1968_mass_transfer,
+)
 from .dossier import extract_model_dossier
 from .extractors import (
     extract_blocks,

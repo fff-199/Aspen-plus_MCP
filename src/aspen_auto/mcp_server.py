@@ -643,6 +643,12 @@ def aspen_session_rollback(name: str, visible: bool = True) -> dict[str, Any]:
     return get_engine().rollback_snapshot(name, visible=visible)
 
 
+@mcp.tool()
+def aspen_component_verify_live() -> dict[str, Any]:
+    """Verify all components in the open Aspen Plus session resolved cleanly against the user's own licensed databanks (DBNAME/ANAME)."""
+    return get_engine().verify_components_live()
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Aspen Plus V14 Multi-Transport MCP Server")
     ap.add_argument(

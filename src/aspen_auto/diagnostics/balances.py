@@ -5,8 +5,15 @@ from collections import defaultdict
 import re
 from typing import Any
 
-# Common Aspen component IDs / trivial names -> empirical chemical formula
+from ..catalog.handbook import PUBLIC_SPECIES_HANDBOOK
+
+# Common Aspen component IDs / trivial names -> empirical chemical formula (150+ public species auto-merged)
 COMMON_FORMULAS: dict[str, str] = {
+    k: str(v["alias"])
+    for k, v in PUBLIC_SPECIES_HANDBOOK.items()
+    if v.get("alias")
+}
+COMMON_FORMULAS.update({
     "WATER": "H2O",
     "H2O": "H2O",
     "BENZENE": "C6H6",
@@ -68,7 +75,7 @@ COMMON_FORMULAS: dict[str, str] = {
     "CO3--": "CO3",
     "CO3-2": "CO3",
     "NH4+": "NH4",
-}
+})
 
 _TWO_LETTER_UPPER_ELEMENTS = {
     "FE": "Fe",

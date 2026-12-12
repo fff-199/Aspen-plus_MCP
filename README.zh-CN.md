@@ -13,7 +13,7 @@
 
 让 AI Agent 真正**理解并稳健驾驭** Aspen Plus，需要同时解决「知识心智建模」「四层静默失效防呆」「单实例串行 COM 稳定性」和「高带宽优化」四大难题。`aspen-auto` 在同一 Clean-Room 引擎之上提供五种互补接入面：
 
-1. **MCP Server (`aspen-mcp`)**：**42 个高内聚工具** + **4 个知识 Resources（`aspen://knowledge/...`）** + **3 个化工 Prompts**，原生支持 `stdio`、`streamable-http` 与 `sse`。
+1. **MCP Server (`aspen-mcp`)**：**43 个高内聚工具** + **4 个知识 Resources（`aspen://knowledge/...`）** + **3 个化工 Prompts**，原生支持 `stdio`、`streamable-http` 与 `sse`。
 2. **Python SDK (`from aspen_auto import AspenAuto`)**：供写代码 Agent、Jupyter Notebook、SciPy 差分进化/贝叶斯闭环优化直接调用。
 3. **Rich CLI (`aspen-cli`)**：19 个命令，支持人类表格与 `--json` 双输出以及 `0/1/2` 门禁退出码。
 4. **Agent 认知包 (`agent_kit/`)**：提炼五层架构、树世界观、四层物性、四层错误哲学、10 条铁律与 12 条死路拦截清单。

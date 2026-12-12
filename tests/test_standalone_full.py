@@ -177,12 +177,89 @@ def test_fake_com_full_lifecycle_dossier_snapshot_rollback_sweep_and_delivery(tm
         rf = eng.diagnose_radfrac(arts["rep"])
         assert rf["parsed_inputs"]["nstages"] == 12
         hyd = eng.diagnose_hydraulics(arts["rep"])
-        assert len(hyd["fair61_envelope_curve"]["flv"]) > 3
+        jet = hyd["hydraulics_envelope"]["limits"]["curves_data"]["jet_flood_qv_m3_s"]
+        assert jet[0] > jet[-1]  # Monotonically decreasing Fair-61 curve
+        assert "Legend: J=80% Jet Flood" in hyd["ascii_diagram"]
+
+        # 6. Legal Live COM DBNAME component verifier
+        vcomp = eng.verify_components_live()
+        assert vcomp["all_resolved"] is True
+        assert vcomp["resolved_count"] == 2
     finally:
         eng.close_session()
 
 
-def test_mcp_42_tool_contract_and_cli_smoke() -> None:
+def test_full_cleanroom_parity_preflight_hydraulics_ratesep_handbook_and_thermo(tmp_path: Path) -> None:
+    from aspen_auto.catalog.handbook import PUBLIC_SPECIES_COUNT
+    from aspen_auto.diagnostics import (
+        bennett_clear_liquid_height,
+        chilton_colburn_ht_coeff,
+        compute_tray_operating_envelope,
+        onda_1968_mass_transfer,
+    )
+    from aspen_auto.thermo.catalog import BUILTIN_METHOD_COUNT
+
+    assert PUBLIC_SPECIES_COUNT >= 145
+    assert BUILTIN_METHOD_COUNT >= 48
+
+    eng = _make_standalone_engine(tmp_path)
+
+    # Expanded handbook + thermo regimes
+    comps = eng.lookup_components(["ACETONE", "ETAC", "CUMENE", "DMF", "MEA", "CA++", "SO4--"])
+    assert comps["found_count"] == 7
+    assert eng.select_property_method(["HF", "H2O"])["recommended_methods"][0]["option_set"] == "ENRTL-HF"
+    assert eng.select_property_method(["NACL", "NA2SO4", "H2O"], process="brine")["recommended_methods"][0]["option_set"] == "PITZER"
+    assert eng.select_property_method(["MEOH", "CO2", "H2O"], pres_bar=40.0)["recommended_methods"][0]["option_set"] == "PSRK"
+    assert eng.explain_property_method("PC-SAFT")["found"] is True
+
+    # Full 5-domain Preflight physical checks (Ea underflow, K-STOIC, Ergun voidage, PSD sum, ULTANAL, CFUGE, DRYER, FLUIDBED)
+    deep_bad = (
+        "IN-UNITS MET\n"
+        "DEF-STREAMS CONVEN ALL\n"
+        "COMPONENTS\n    H2O WATER / CH4 METHANE / NA+ NA+ / CL- CL-\n"
+        "PROPERTIES ENRTL-RK\n"
+        "CHEMISTRY C-1\n    K-STOIC 1 0.0\n"
+        "STREAM S1\n    SUBSTREAM CIPSD TEMP=25 PRES=1\n    PSD 0.2 0.2 0.2\n    ULTANAL 50 10 10\n"
+        "BLOCK P1 RPLUG\n    PARAM LENGTH=5 DIAM=0.5 BED-VOIDAGE=1.2\n"
+        "BLOCK FB1 FLUIDBED\n    PARAM TEMP=850 PRES=1\n"
+        "BLOCK CF1 CFUGE\n    PARAM POROSITY=0.10\n"
+        "BLOCK DR1 DRYER\n    PARAM CRIT-MOIST=0.05 EQ-MOIST=0.10\n"
+        "REACTIONS R-1 POWERLAW\n"
+        "    RATE-CON 1 PRE-EXP=1.0 ACT-ENERGY=90000\n"
+    )
+    pf = eng.preflight_inp_text(deep_bad, modules="all")
+    codes = {f["code"] for f in pf["findings"]}
+    for expected_code in (
+        "ENRTL_RK_MISSING_GMENCC",
+        "KSTOIC_IMPLICIT_CONCENTRATION_BASIS",
+        "REACTOR_EA_EXPONENTIAL_UNDERFLOW",
+        "RPLUG_INVALID_BED_VOIDAGE",
+        "SOLIDS_SUBSTREAM_UNDER_CONVEN_CLASS",
+        "SOLIDS_PSD_FRACTION_SUM_MISMATCH",
+        "NC_ULTANAL_SUM_NOT_100",
+        "FLUIDBED_UNATTACHED_REACTIONS",
+        "CFUGE_POROSITY_OUT_OF_BOUNDS",
+        "DRYER_CRIT_MOIST_LE_EQ_MOIST",
+    ):
+        assert expected_code in codes, f"Missing expected preflight code {expected_code}; got {codes}"
+
+    # Published Bennett-83 + Fair-61 + Onda-68 + Chilton-Colburn calculators
+    b83 = bennett_clear_liquid_height(weir_height_m=0.05, weir_length_m=0.72, liquid_flow_m3_s=0.005, ks_m_s=0.05)
+    assert 0.02 < b83["h_cl_m"] < 0.12
+    env = compute_tray_operating_envelope(diameter_m=1.2, op_qv_m3_s=0.6, op_ql_m3_s=0.006)
+    assert env["operating_point"]["in_safe_envelope"] is True
+    onda = onda_1968_mass_transfer(
+        u_l_m_s=0.005, u_g_m_s=0.8,
+        rho_l=990.0, mu_l=0.001, d_l=1.8e-9, sigma_l=0.068,
+        rho_g=1.2, mu_g=1.8e-5, d_g=1.6e-5,
+    )
+    assert 0.1 < onda["wetted_fraction"] <= 1.0
+    assert onda["k_l_m_s"] > 0 and onda["k_g_m_s"] > 0
+    hg = chilton_colburn_ht_coeff(k_g_m_s=onda["k_g_m_s"], rho_g=1.2, cp_g_j_kg_k=1010.0, k_th_g=0.026, d_g=1.6e-5)
+    assert hg > 0
+
+
+def test_mcp_43_tool_contract_and_cli_smoke() -> None:
     async def _inspect() -> tuple[list[str], list[str], list[str]]:
         t = [x.name for x in await mcp.list_tools()]
         r = [str(x.uri) for x in await mcp.list_resources()]
@@ -190,10 +267,16 @@ def test_mcp_42_tool_contract_and_cli_smoke() -> None:
         return t, r, p
 
     tools, resources, prompts = asyncio.run(_inspect())
-    assert len(tools) == 42
+    assert len(tools) == 43
     assert len(resources) == 4
     assert len(prompts) == 3
-    for new_tool in ("aspen_model_dossier", "aspen_session_snapshot", "aspen_session_diff", "aspen_session_rollback"):
+    for new_tool in (
+        "aspen_model_dossier",
+        "aspen_session_snapshot",
+        "aspen_session_diff",
+        "aspen_session_rollback",
+        "aspen_component_verify_live",
+    ):
         assert new_tool in tools
 
     runner = CliRunner()
