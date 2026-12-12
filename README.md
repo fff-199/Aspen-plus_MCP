@@ -19,10 +19,10 @@ Driving Aspen Plus reliably from AI agents fails for predictable engineering rea
 
 `aspen-auto` solves all of these in **one Clean-Room engine exposed through five complementary agent surfaces**:
 
-1. **MCP Server (`aspen-mcp`)**: **43 high-cohesion tools**, **9 knowledge resources (`aspen://knowledge/...`)**, and **3 chemical engineering prompts** over `stdio`, `streamable-http`, or `sse`.
+1. **MCP Server (`aspen-mcp`)**: **43 high-cohesion tools**, **12 knowledge resources (`aspen://knowledge/...`)**, and **3 chemical engineering prompts** over `stdio`, `streamable-http`, or `sse`.
 2. **Python SDK (`from aspen_auto import AspenAuto`)**: High-bandwidth typed Python API for code-writing agents, Jupyter notebooks, and SciPy/DE/Bayesian optimization loops.
 3. **Rich CLI (`aspen-cli`)**: **22 commands** with dual human-table / `--json` output and strict `0/1/2` preflight exit codes for terminal agents and CI pipelines.
-4. **Agent Knowledge Kit (`agent_kit/`)**: 8 clean-room engineering guides covering mental model, 10 iron rules, 12 confirmed dead ends, `.inp` cookbook, distillation/hydraulics/RateSep, property methods & electrolytes, reactors & solids/PSD, and analysis tools & EO mode.
+4. **Agent Knowledge Kit (`agent_kit/`)**: **11 deep Clean-Room engineering guides** covering mental model & lifecycle, 9-step agent playbook, COM `\Data` tree & addressing, 10 iron rules & 12 dead ends, `.inp` cookbook, distillation core, 3-phase VLLE / hydraulics / RateSep, property methods & electrolytes, reactors & solids/PSD, analysis tools & EO mode, and multi-core routing.
 5. **Streamable-HTTP / Health Gateway**: `GET /health` & `GET /session/status` with optional Bearer token auth (`ASPEN_MCP_API_KEY`) so multiple orchestrators safely share one serialized COM lock.
 
 ---
@@ -30,10 +30,10 @@ Driving Aspen Plus reliably from AI agents fails for predictable engineering rea
 ## Key Capabilities
 
 - **Zero-Dependency Standalone Core (Windows / Linux / macOS)**:
-  - Runs offline preflight (36 rules across 5 domains), Flowsheet IR compilation (25 core blocks), built-in catalog lookup (181 public species, 80 OptionSets, 60 unit block recipes, 22 KOP models, 31 core schema variables), `.rep` diagnostics, conservation checks, and full Mock COM tests even without Aspen Plus installed.
+  - Runs offline preflight (36 rules across 5 domains), Flowsheet IR compilation (25 core blocks), built-in catalog lookup (181 public species, 80 OptionSets, **76 unit block recipes covering all 74 standard Aspen blocks**, 22 core KOP models, 31 core schema variables), `.rep` diagnostics, conservation checks, and full Mock COM tests even without Aspen Plus installed.
   - Auto-discovers local Aspen Plus **V11 / V12 / V12.1 / V14 / V14.5** on Windows via Registry (`Apwn.Document` CLSID) and dynamically maps default databanks (`APV110 PURE37` .. `APV145 PURE40`).
   - `aspen-cli init-index`: Scans *your own* locally licensed `Engine\Dat\*.xml` files (blocks + non-block schemas) into `~/.aspen_auto_cache/schema_dictionary.json`.
-  - `aspen-cli init-help`: Indexes *your own* locally licensed Aspen Plus Help archives, CLI help files, and example PDFs into `~/.aspen_auto_cache/aspen_help.db` (SQLite FTS5) — zero proprietary docs are bundled in Git.
+  - `aspen-cli init-help`: Indexes *your own* locally licensed Aspen Plus Help archives (MadCap Flare `Subsystems/` + CLI docs + example PDFs) into `~/.aspen_auto_cache/aspen_help.db` (SQLite FTS5, ~9,900 topics / 118 subsystems on V14) AND locally decodes Option Codes tables into `~/.aspen_auto_cache/kop_dictionary.json` (~97+ KOP models) — zero proprietary docs are bundled in Git.
 - **Declarative Flowsheet IR Compiler & Verbatim Template Surgeon**:
   - Strict Pydantic v2 schema covering **25 core blocks** + **6 analysis objects** (`SENSITIVITY` incl. multi-VARY Cartesian grid, `DESIGN-SPEC`, `OPTIMIZATION`, `CALCULATOR` with auto column-7 Fortran, `CONVERGENCE/TEAR`, `PROP-TABLE`) + automatic `com_patch_plan` + pre-emit reaction element-balance validation.
   - Verbatim LHHW/reaction pruner preserves untouched lines byte-for-byte.

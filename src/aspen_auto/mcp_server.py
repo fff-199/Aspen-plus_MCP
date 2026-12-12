@@ -13,8 +13,9 @@ from starlette.responses import JSONResponse
 from .sdk import AspenAuto
 
 SERVER_INSTRUCTIONS = (
-    "Aspen Plus V14 multi-core automation server grounded in 36 rounds of reverse engineering. "
-    "Read aspen://knowledge/mental-model and aspen://knowledge/iron-rules before designing or debugging models. "
+    "Aspen Plus multi-core automation server with Clean-Room engineering playbooks, Step 5.5 preflight guardrails, "
+    "and safe single-instance COM automation. "
+    "Read aspen://knowledge/mental-model, aspen://knowledge/agent-playbook, and aspen://knowledge/iron-rules before designing or debugging models. "
     "Always resolve components, confirm property method choice with the user (Step 2), pass "
     "aspen_preflight_audit (Step 5.5) before running any simulation to eliminate Layer-4 silent physical failures, "
     "and verify physical closure via aspen_balance_verify after every run."
@@ -124,6 +125,24 @@ def resource_analysis_eo_guide() -> str:
     return _read_kit_file("analysis_and_eo_guide.md")
 
 
+@mcp.resource("aspen://knowledge/agent-playbook")
+def resource_agent_playbook() -> str:
+    """9-step unattended simulation playbook, 10 COM/staging iron rules, capability matrix, and 3-step unfamiliar-block method."""
+    return _read_kit_file("agent_playbook.md")
+
+
+@mcp.resource("aspen://knowledge/com-tree-addressing")
+def resource_com_tree_addressing() -> str:
+    """24 \\Data domains, hidden Input nodes (HAP_ISHIDDEN=47), AttributeValue(6), 4 table addressing patterns, and RSTOIC COEF/COEF1 rules."""
+    return _read_kit_file("com_tree_and_addressing.md")
+
+
+@mcp.resource("aspen://knowledge/distillation-vlle-hydraulics-ratesep")
+def resource_distillation_vlle_hydraulics_ratesep() -> str:
+    """Deep 3-phase VLLE + DECANTERS, Bennett-83/Fair-61 tray hydraulics, and RateSep non-equilibrium MERQ/Onda-68/DISCRXN guide."""
+    return _read_kit_file("distillation_vlle_hydraulics_ratesep.md")
+
+
 # ======================================================================
 # MCP Prompts (Guided Chemical Engineering Workflows)
 # ======================================================================
@@ -131,9 +150,9 @@ def resource_analysis_eo_guide() -> str:
 def design_new_flowsheet(process_goal: str) -> str:
     """Structured 9-step chemical engineering workflow for designing a new Aspen Plus simulation."""
     return (
-        f"Design an Aspen Plus V14 simulation for: {process_goal}\n\n"
-        "Follow the verified reverse-aspen workflow strictly:\n"
-        "1. Read `aspen://knowledge/mental-model` and `aspen://knowledge/iron-rules`.\n"
+        f"Design an Aspen Plus simulation for: {process_goal}\n\n"
+        "Follow the verified 9-step chemical engineering simulation workflow strictly:\n"
+        "1. Read `aspen://knowledge/mental-model`, `aspen://knowledge/agent-playbook`, and `aspen://knowledge/iron-rules`.\n"
         "2. Resolve all species with `aspen_component_lookup` (verify <=8-char CIDs, ions, missing TC/PC/DHFORM).\n"
         "3. Run `aspen_property_select` and present top candidates + BIP coverage + silent-failure risks for user sign-off.\n"
         "4. Look up unit block syntax with `aspen_block_recipe` / `aspen_schema_lookup` and screen with `aspen_dead_ends_check`.\n"
@@ -149,7 +168,7 @@ def audit_existing_model(model_path: str) -> str:
     return (
         f"Perform a rigorous pre-run audit on Aspen Plus model: {model_path}\n\n"
         "1. Run `aspen_preflight_audit` with `modules='all'` and `emit_patch=True`.\n"
-        "2. Explain the physical consequence of every CRITICAL/WARN finding and show any decrypted SI patch.\n"
+        "2. Explain the physical consequence of every CRITICAL/WARN finding and show any recommended SI BIP patch.\n"
         "3. Screen with `aspen_dead_ends_check`."
     )
 
@@ -198,7 +217,7 @@ def aspen_block_recipe(
     query: str | None = None,
     limit: int = 20,
 ) -> dict[str, Any]:
-    """Look up verified .inp sentence recipes and coverage metadata (60 built-in standard unit blocks; expandable via optional local KB)."""
+    """Look up verified .inp sentence recipes and coverage metadata (76 built-in entries covering all 74 standard Aspen unit blocks; expandable via optional local KB)."""
     return get_engine().get_block_recipe(block_type=block_type, status=status, query=query, limit=limit)
 
 
@@ -208,7 +227,7 @@ def aspen_kop_lookup(
     query: str | None = None,
     limit: int = 20,
 ) -> dict[str, Any]:
-    """Look up KOP option-code semantics (22 built-in core thermodynamic models; expandable via optional local KB)."""
+    """Look up KOP option-code semantics (22 built-in core thermodynamic models; run `aspen-cli init-help` on a licensed install to locally decode ~97+ models from Aspen Help)."""
     return get_engine().lookup_kop(model=model, query=query, limit=limit)
 
 
@@ -242,7 +261,7 @@ def aspen_dead_ends_check(text_or_plan: str) -> dict[str, Any]:
 
 
 # ======================================================================
-# Domain 2: Thermodynamics & APED Decryption (3 Tools)
+# Domain 2: Thermodynamics & Property Selection (3 Tools)
 # ======================================================================
 @mcp.tool()
 def aspen_property_select(

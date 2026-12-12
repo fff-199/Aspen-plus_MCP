@@ -14,15 +14,15 @@
 
 让 AI Agent 真正**理解并稳健驾驭** Aspen Plus，需要同时解决「知识心智建模」「四层静默失效防呆」「单实例串行 COM 稳定性」和「高带宽优化」四大难题。`aspen-auto` 在同一 Clean-Room 引擎之上提供五种互补接入面：
 
-1. **MCP Server (`aspen-mcp`)**：**43 个高内聚工具** + **9 个知识 Resources（`aspen://knowledge/...`）** + **3 个化工 Prompts**，原生支持 `stdio`、`streamable-http` 与 `sse`。
+1. **MCP Server (`aspen-mcp`)**：**43 个高内聚工具** + **12 个知识 Resources（`aspen://knowledge/...`）** + **3 个化工 Prompts**，原生支持 `stdio`、`streamable-http` 与 `sse`。
 2. **Python SDK (`from aspen_auto import AspenAuto`)**：供写代码 Agent、Jupyter Notebook、SciPy 差分进化/贝叶斯闭环优化直接调用。
 3. **Rich CLI (`aspen-cli`)**：**22 个命令**，支持人类表格与 `--json` 双输出以及 `0/1/2` 门禁退出码。
-4. **Agent 认知包 (`agent_kit/`)**：8 份 Clean-Room 工程专题指南（心智模型、10 条铁律与 12 条死路、`.inp` 句子手册、精馏/水力学/RateSep、物性与电解质、反应器与固体 PSD、分析工具与 EO 模式、路由指南）。
+4. **Agent 认知包 (`agent_kit/`)**：**11 份深度 Clean-Room 工程指南**（心智模型与生命周期、9 步无人值守 Playbook、COM `\Data` 树与寻址、10 条铁律与 12 条死路、`.inp` 句子手册、精馏核心与故障排查、三相 VLLE / 水力学 / RateSep、物性与电解质、反应器与固体 PSD、分析工具与 EO 模式、路由指南）。
 5. **Streamable-HTTP / Health 网关**：提供 `GET /health` 与 `GET /session/status`，支持 `ASPEN_MCP_API_KEY` Bearer 鉴权，让多 Agent 编排器安全共享唯一 COM 锁。
 
 ## 关键工程能力
 
-- **零外部依赖独立运行 & 本机合法索引器（V11–V14.5）**：内置 Clean-Room 基线目录（181 种公开物种、80 个物性方法集、60 种标准单元块配方、22 个核心 KOP 字典、36 条 5 域预检规则）；通过 Windows 注册表自动探测本机 Aspen 安装路径与版本，动态匹配默认物性库（`APV110 PURE37` ~ `APV145 PURE40`）；运行 `aspen-cli init-index` 与 `aspen-cli init-help` 可在您自己有授权的机器上本地生成全量 `Engine\Dat\*.xml` 变量字典与官方 Help FTS5 检索库。
+- **零外部依赖独立运行 & 本机合法索引器（V11–V14.5）**：内置 Clean-Room 基线目录（181 种公开物种、80 个物性方法集、**76 条配方覆盖全部 74 种 Aspen 标准单元块**、22 个核心 KOP 字典、36 条 5 域预检规则）；通过 Windows 注册表自动探测本机 Aspen 安装路径与版本，动态匹配默认物性库（`APV110 PURE37` ~ `APV145 PURE40`）；运行 `aspen-cli init-index` 与 `aspen-cli init-help` 可在您自己有授权的机器上本地生成全量 `Engine\Dat\*.xml` 变量字典、官方 Help FTS5 检索库（V14 实测 ~9,900 词条 / 118 子系统）以及本机解码的 KOP 字典（合并后 ~97+ 模型）。
 - **声明式 Flowsheet IR 编译器 + Verbatim 模板裁剪器**：覆盖 **25 种主力单元块** + **6 类分析对象**（支持多 `VARY` 笛卡尔灵敏度网格、自动第 7 列 Fortran 对齐、反应原子守恒预审、自动 `com_patch_plan`）。
 - **Step 5.5 五域前置防呆门禁**：联审 `syntax` + `prop` + `elec` + `reactor` + `solids`，提前拦截 `PER_ERROR=0` 但物理失真的第四层静默失效。
 - **安全非侵入式 STA 热 COM 运行时**：

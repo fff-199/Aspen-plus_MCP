@@ -98,7 +98,7 @@ def block(
     limit: int = typer.Option(20, "--limit", "-n"),
     as_json: bool = typer.Option(False, "--json", help="Emit JSON output"),
 ) -> None:
-    """Inspect Aspen Plus unit block recipes (60 built-in standard blocks; expandable via optional local KB)."""
+    """Inspect Aspen Plus unit block recipes (76 built-in entries covering all 74 standard Aspen unit blocks; expandable via optional local KB)."""
     res = AspenAuto().get_block_recipe(block_type=block_type, status=status, query=query, limit=limit)
     if as_json:
         _emit_json(res)
@@ -116,7 +116,7 @@ def kop(
     limit: int = typer.Option(15, "--limit", "-n"),
     as_json: bool = typer.Option(False, "--json", help="Emit JSON output"),
 ) -> None:
-    """Query the KOP option-code semantic dictionary (22 built-in core models; expandable via optional local KB)."""
+    """Query the KOP option-code semantic dictionary (22 built-in core models; run `aspen-cli init-help` to locally decode ~97+ models from Aspen Help)."""
     res = AspenAuto().lookup_kop(model=model, query=query, limit=limit)
     if as_json:
         _emit_json(res)
@@ -472,7 +472,8 @@ def init_help(
     else:
         console.print(
             f"[bold green]Indexed Help FTS5[/bold green] {res['topics_indexed']} topics "
-            f"({res['subsystems_count']} subsystems) + {res['examples_indexed']} example PDFs -> {res['output_db_path']}"
+            f"({res['subsystems_count']} subsystems) + {res['examples_indexed']} example PDFs "
+            f"+ {res.get('kop_models_indexed', 0)} KOP models -> {res['output_db_path']}"
         )
         for w in res.get("warnings", []):
             console.print(f"[yellow]Warning:[/yellow] {w}")

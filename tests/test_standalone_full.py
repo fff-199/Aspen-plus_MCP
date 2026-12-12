@@ -107,13 +107,30 @@ def test_local_xml_schema_indexer(tmp_path: Path) -> None:
 
 
 def test_local_help_fts5_indexer_and_search(tmp_path: Path) -> None:
-    html_root = tmp_path / "help_html" / "radfrac"
-    html_root.mkdir(parents=True)
-    (html_root / "conv_tuning.htm").write_text(
+    # Mimic real MadCap Flare Subsystems/<subsys>/Content/... layout + Option Codes HTML table
+    radfrac_dir = tmp_path / "help_html" / "Subsystems" / "radfrac" / "Content" / "html"
+    radfrac_dir.mkdir(parents=True)
+    (radfrac_dir / "conv_tuning.htm").write_text(
         "<html><head><title>RadFrac Convergence Tuning</title></head>"
         "<body><h1>RadFrac</h1><p>Increase MAXOL or switch Inside-Out to Newton for azeotropic columns.</p></body></html>",
         encoding="utf-8",
     )
+    ref2_dir = tmp_path / "help_html" / "Subsystems" / "ref2" / "Content" / "html"
+    ref2_dir.mkdir(parents=True)
+    (ref2_dir / "optioncodesforactivitycoefficientmodels.htm").write_text(
+        "<html><head><title>Option Codes for Activity Coefficient Models</title></head>"
+        "<body><table>"
+        "<tr><th>Model</th><th>Option Code</th><th>Value</th><th>Description</th></tr>"
+        "<tr><td>GMNRTLX</td><td>1</td><td>0</td><td>Default binary mixing rule</td></tr>"
+        "<tr><td></td><td>1</td><td>1</td><td>Extended temperature polynomial</td></tr>"
+        "</table></body></html>",
+        encoding="utf-8",
+    )
+    # UI skin chrome should be ignored by _infer_help_subsystem
+    skin_dir = tmp_path / "help_html" / "Skins" / "Default"
+    skin_dir.mkdir(parents=True)
+    (skin_dir / "toolbar.htm").write_text("<html><body>Toolbar chrome</body></html>", encoding="utf-8")
+
     cli_help = tmp_path / "aspen.help"
     cli_help.write_text("ASPEN CLI usage: specify input deck and report destination.\n", encoding="utf-8")
 
@@ -126,7 +143,9 @@ def test_local_help_fts5_indexer_and_search(tmp_path: Path) -> None:
         include_examples_pdf=False,
     )
     assert res["indexed"] is True
-    assert res["topics_indexed"] == 2
+    assert res["topics_indexed"] == 3
+    assert res["subsystems_count"] == 3  # radfrac, ref2, cli_help (Skins ignored)
+    assert res["kop_models_indexed"] >= 1
     assert eng.health()["ready_help_fts5"] is True
 
     hits = eng.search_help("azeotropic MAXOL", subsystem="radfrac")
@@ -136,6 +155,12 @@ def test_local_help_fts5_indexer_and_search(tmp_path: Path) -> None:
     doc = eng.read_help_topic(topic_path)
     assert doc["found"] is True
     assert "Inside-Out" in doc["content"]
+
+    # Local KOP dictionary extracted from user's Help HTML is automatically merged into lookup_kop()
+    kop_res = eng.lookup_kop(model="GMNRTLX")
+    assert kop_res["source"] == "local_help_kop_index"
+    assert "GMNRTLX" in kop_res["models"]
+    assert "KOP(1)" in kop_res["models"]["GMNRTLX"]
 
 
 def test_security_ast_evaluator_blocks_code_injection_and_workdir_guard(tmp_path: Path) -> None:
@@ -268,7 +293,7 @@ def test_full_cleanroom_parity_preflight_hydraulics_ratesep_handbook_and_thermo(
     assert BUILTIN_METHOD_COUNT == 80
 
     eng = _make_standalone_engine(tmp_path)
-    assert eng.get_block_recipe(limit=100)["total_block_types"] == 60
+    assert eng.get_block_recipe(limit=100)["total_block_types"] == 76
     assert eng.lookup_kop(limit=100)["total_decoded_models"] == 22
 
     # Expanded handbook + thermo regimes
@@ -335,7 +360,7 @@ def test_mcp_43_tool_contract_and_cli_smoke() -> None:
 
     tools, resources, prompts = asyncio.run(_inspect())
     assert len(tools) == 43
-    assert len(resources) == 9
+    assert len(resources) == 12
     assert len(prompts) == 3
 
     async def _read_all_resources() -> None:

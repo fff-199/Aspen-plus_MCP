@@ -163,6 +163,10 @@ class AspenAutoConfig(BaseModel):
         return self.local_cache_dir / "schema_dictionary.json"
 
     @property
+    def local_kop_index_path(self) -> Path:
+        return self.local_cache_dir / "kop_dictionary.json"
+
+    @property
     def recon_dir(self) -> Path | None:
         return (self.kb_root / "recon") if self.kb_root else None
 

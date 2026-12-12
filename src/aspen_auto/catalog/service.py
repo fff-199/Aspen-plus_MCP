@@ -131,12 +131,28 @@ VERIFIED_BLOCK_SNIPPETS: dict[str, dict[str, Any]] = {
     "FLUIDBED": {"status": "VERIFIED", "snippet": "BLOCK FB1 FLUIDBED\n    PARAM TEMP=850 PRES=1.013\n    REACTIONS RXN-ID=R-1", "ports": "IN=GAS SOLID / OUT=OFFGAS PROD"},
     "CRYSTALLIZER": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK CRYS1 CRYSTALLIZER\n    PARAM TEMP=25 PRES=1.013", "ports": "IN=FEED / OUT=SLURRY"},
     "GRANULATOR": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK GR1 GRANULATOR\n    PARAM TEMP=60", "ports": "IN=POWDER BINDER / OUT=GRANULES"},
-    # --- Hierarchy, User Models & Utilities (5) ---
+    # --- Hierarchy, User Models, Batch & Specialized Blocks (21 -> 76 total, covering all 74 standard Aspen blocks) ---
     "HIERARCHY": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK HSUB HIERARCHY", "ports": "IN=F1 / OUT=P1"},
     "MAKEUP": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK MU1 MAKEUP\n    PARAM TARGET-FLOW=100.0", "ports": "IN=FEED / OUT=OUT"},
     "USER": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK U1 USER\n    SUBROUTINE MODEL=MYUSR", "ports": "IN=F1 / OUT=P1"},
     "USER2": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK U2 USER2\n    SUBROUTINE MODEL=MYUSR2", "ports": "IN=F1 / OUT=P1"},
     "USER3": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK U3 USER3\n    SUBROUTINE MODEL=MYUSR3", "ports": "IN=F1 / OUT=P1"},
+    "ABSBR": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK AB1 ABSBR\n    PARAM NSTAGE=10\n    FEEDS GAS 10 / LIQ 1", "ports": "IN=GAS LIQ / OUT=OFFGAS RICH"},
+    "ACMMODEL": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK AM1 ACMMODEL\n    PARAM MODEL-NAME=MYACM", "ports": "IN=F1 / OUT=P1"},
+    "ACMUSER3": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK AU1 ACMUSER3\n    PARAM MODEL-NAME=MYACM3", "ports": "IN=F1 / OUT=P1"},
+    "AEROTRAN": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK AC1 AEROTRAN\n    PARAM CALC-TYPE=SIMULATION", "ports": "IN=PROC-IN / OUT=PROC-OUT"},
+    "ANALYZER": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK AN1 ANALYZER\n    PARAM PROPERTY=MOLE-FRAC", "ports": "IN=S1 / OUT=S2"},
+    "BATCHOP": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK BO1 BATCHOP\n    PARAM OP-TIME=2.0", "ports": "IN=FEED / OUT=PROD"},
+    "BATCHSEP": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK BS1 BATCHSEP\n    PARAM NSTAGE=10", "ports": "IN=CHARGE / OUT=DIST"},
+    "CFFILTER": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK CFF1 CFFILTER\n    PARAM FLUX=0.01", "ports": "IN=FEED / OUT=PERMEATE RETENTATE"},
+    "CHARGEBAL": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK CB1 CHARGEBAL\n    PARAM ION=NA+", "ports": "IN=F1 / OUT=P1"},
+    "CLASSIFIER": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK CL1 CLASSIFIER\n    PARAM CUT-SIZE=0.001", "ports": "IN=SOLIDS / OUT=FINES COARSE"},
+    "CONNECT": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK CN1 CONNECT", "ports": "IN=F1 / OUT=P1"},
+    "CONSEP": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK CS1 CONSEP\n    PARAM NSTAGE=10", "ports": "IN=FEED / OUT=DIST BTM"},
+    "FEEDBL": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK FB0 FEEDBL\n    PARAM TEMP=25 PRES=1.013", "ports": "OUT=FEED"},
+    "HTRIXIST": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK HX1 HTRIXIST\n    PARAM CALC-TYPE=SIMULATION", "ports": "IN=H-IN C-IN / OUT=H-OUT C-OUT"},
+    "RATEFRAC": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK RF1 RATEFRAC\n    PARAM NSTAGE=15\n    FEEDS FEED 8\n    PRODUCTS DIST 1 L / BTM 15 L", "ports": "IN=FEED / OUT=DIST BTM"},
+    "SELECTOR": {"status": "CLEANROOM_SYNTAX", "snippet": "BLOCK SEL1 SELECTOR\n    PARAM STREAM-INDEX=1", "ports": "IN=F1 F2 / OUT=P1"},
 }
 
 # Public handbook alias (150+ industrial chemicals & ions)
@@ -505,6 +521,12 @@ class CatalogService:
     ) -> dict[str, Any]:
         decoded = dict(BUILTIN_KOP_MODELS)
         source = "builtin_core"
+        if self.config.local_kop_index_path.exists():
+            data = _load_json_cached(str(self.config.local_kop_index_path))
+            local_models = data.get("models", {})
+            if local_models:
+                decoded.update(local_models)
+                source = "local_help_kop_index"
         if self.config.recon_dir and (self.config.recon_dir / "pitzer_kop_disasm.json").exists():
             data = _load_json_cached(str(self.config.recon_dir / "pitzer_kop_disasm.json"))
             kb_models = data.get("helpOptionCodes", {}).get("helpDecodedModels", {})
