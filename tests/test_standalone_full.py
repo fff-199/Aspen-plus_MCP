@@ -279,6 +279,9 @@ def test_mcp_43_tool_contract_and_cli_smoke() -> None:
     ):
         assert new_tool in tools
 
+    http_paths = {getattr(rt, "path", None) for rt in mcp.streamable_http_app(host="127.0.0.1").routes}
+    assert {"/mcp", "/health", "/session/status"}.issubset(http_paths)
+
     runner = CliRunner()
     r = runner.invoke(cli_app, ["health", "--json"])
     assert r.exit_code == 0, r.output

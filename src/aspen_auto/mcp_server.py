@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
@@ -20,7 +20,7 @@ SERVER_INSTRUCTIONS = (
     "and verify physical closure via aspen_balance_verify after every run."
 )
 
-mcp = FastMCP("aspen-plus", instructions=SERVER_INSTRUCTIONS)
+mcp = MCPServer("aspen-plus", instructions=SERVER_INSTRUCTIONS)
 _ENGINE: AspenAuto | None = None
 
 
@@ -667,9 +667,9 @@ def main() -> None:
                 "Refusing to bind non-loopback HTTP/SSE host without ASPEN_MCP_API_KEY set. "
                 "Bind 127.0.0.1 or set ASPEN_MCP_API_KEY for remote access."
             )
-        mcp.settings.host = args.host
-        mcp.settings.port = args.port
-    mcp.run(transport=args.transport)
+        mcp.run(transport=args.transport, host=args.host, port=args.port)
+    else:
+        mcp.run(transport="stdio")
 
 
 if __name__ == "__main__":
